@@ -1,0 +1,39 @@
+# Результаты сборки и локальные архивы
+/target/
+/dist/
+/dist-*/
+/Архив версий/
+*.zip
+*.zip.sha256
+*.class
+*.log
+
+# Локальные аккаунты, партии и настройки
+*.sqlite*
+*.db
+*.db-*
+settings.properties
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+
+# Настройки компьютера и редактора
+.idea/
+.vscode/
+*.iml
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Личные заметки и инструменты разработки
+/.agents/
+/.codex/
+/AGENTS.md
+/skills-lock.json
+/Заметки по шагам.md
+/План проекта.md
+/Сравнение с Chess.com.md

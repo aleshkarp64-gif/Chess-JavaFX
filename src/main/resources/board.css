@@ -1,0 +1,349 @@
+.root, .board-window {
+    -fx-background-color: #f5f1e8;
+    -board-dark: #567a67;
+    -board-light: #e9dcbf;
+}
+
+.board-window:blue {
+    -board-dark: #53748d;
+    -board-light: #deebef;
+}
+
+.menu-cover {
+    -fx-background-color: #285843;
+    -fx-background-radius: 12px 0 0 12px;
+}
+
+.menu-name {
+    -fx-font-family: "Georgia";
+    -fx-font-size: 48px;
+    -fx-text-fill: #fff5d9;
+}
+
+.menu-cell {
+    -fx-font-family: "Segoe UI Symbol";
+    -fx-font-size: 38px;
+    -fx-text-fill: #182c24;
+}
+
+.menu-white {
+    -fx-text-fill: #fffdf6;
+}
+
+.menu-cell.menu-knight {
+    -fx-background-color: #f3d384;
+}
+
+.menu-panel {
+    -fx-padding: 32px 42px;
+    -fx-background-color: #fffdf6;
+    -fx-background-radius: 0 12px 12px 0;
+}
+
+.menu-panel .button, .menu-panel .check-box {
+    -fx-font-size: 16px;
+    -fx-padding: 11px 16px;
+    -fx-alignment: center-left;
+}
+
+.menu-panel .separator {
+    -fx-padding: 6px 0;
+}
+
+.square-light {
+    -fx-background-color: -board-light;
+}
+
+.square-dark {
+    -fx-background-color: -board-dark;
+}
+
+.square:focus-visible {
+    -fx-border-color: #23342c;
+    -fx-border-insets: 3px;
+    -fx-border-width: 2px;
+}
+
+.square:legal {
+    -fx-border-color: #174e3d;
+    -fx-border-insets: 3px;
+    -fx-border-width: 3px;
+    -fx-background-color: #a9c990;
+}
+
+.square:check {
+    -fx-background-color: #df8874;
+}
+
+.board-window:no-hints .square-dark:legal {
+    -fx-background-color: -board-dark;
+    -fx-border-width: 0;
+}
+
+.board-window:no-hints .square-light:legal {
+    -fx-background-color: -board-light;
+    -fx-border-width: 0;
+}
+
+.square-light:selected {
+    -fx-border-color: #79501f;
+    -fx-border-width: 4px;
+    -fx-border-insets: 0;
+}
+
+.square-dark:selected {
+    -fx-border-color: #f3d384;
+    -fx-border-width: 4px;
+    -fx-border-insets: 0;
+}
+
+.coordinate {
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #31483e;
+}
+
+.piece {
+    -fx-font-family: "Segoe UI Symbol";
+    -fx-font-size: 46px;
+    -fx-stroke-type: outside;
+    -fx-stroke-width: 1px;
+}
+
+.piece-white {
+    -fx-fill: #fff5d9;
+    -fx-stroke: #23342c;
+}
+
+.piece-black {
+    -fx-fill: #23342c;
+    -fx-stroke: #cbd6ca;
+}
+
+.turn-label {
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #23342c;
+}
+
+.move-feedback {
+    -fx-font-size: 14px;
+    -fx-text-fill: #3f5147;
+}
+
+.history-title {
+    -fx-font-size: 17px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #23342c;
+}
+
+.move-history {
+    -fx-background-color: #fffdf6;
+    -fx-border-color: #c9c7b8;
+    -fx-font-size: 14px;
+}
+
+.move-history .list-cell:filled {
+    -fx-padding: 0 12px;
+    -fx-font-family: "Consolas";
+}
+
+.move-history .list-cell:empty {
+    -fx-background-color: #fffdf6;
+}
+
+.board-window, .game-actions, .move-feedback, .history-title {
+    -fx-font-family: "Segoe UI";
+}
+
+.button, .combo-box {
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 14px;
+    -fx-background-color: #fffdf6;
+    -fx-text-fill: #23342c;
+    -fx-border-color: #91a498;
+    -fx-background-radius: 5px;
+    -fx-border-radius: 5px;
+    -fx-padding: 6px 10px;
+    -fx-cursor: hand;
+}
+
+.button:hover, .combo-box:hover {
+    -fx-background-color: #dfe9db;
+}
+
+.button.primary {
+    -fx-background-color: #285843;
+    -fx-border-color: #285843;
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: bold;
+}
+
+.button.primary:hover {
+    -fx-background-color: #174e3d;
+}
+
+.button:focus-visible, .combo-box:focus-visible, .square:legal:focus-visible {
+    -fx-border-color: #99611c;
+    -fx-effect: dropshadow(gaussian, #c28d42, 4px, 0.7, 0, 0);
+}
+
+#question {
+    -fx-font-size: 14px;
+    -fx-text-fill: #23342c;
+}
+
+.save-warning-text {
+    -fx-font-size: 14px;
+    -fx-text-fill: #79501f;
+}
+
+.archive-title {
+    -fx-font-size: 28px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #23342c;
+}
+
+.archive-table {
+    -fx-control-inner-background: #fffdf6;
+    -fx-control-inner-background-alt: #f5f1e8;
+    -fx-background-color: #fffdf6;
+    -fx-border-color: #c9c7b8;
+    -fx-table-cell-border-color: transparent;
+    -fx-selection-bar: #285843;
+    -fx-selection-bar-non-focused: #dfe9db;
+    -fx-font-size: 15px;
+}
+
+.archive-table .column-header, .archive-table .filler {
+    -fx-background-color: #dfe9db;
+    -fx-size: 44px;
+}
+
+.archive-table .column-header .label, .archive-table .table-cell {
+    -fx-alignment: center-left;
+    -fx-padding: 0 14px;
+}
+
+.archive-table .column-header .label {
+    -fx-text-fill: #23342c;
+}
+
+.archive-table .table-row-cell:empty {
+    -fx-background-color: #fffdf6;
+}
+
+.lan-panel {
+    -fx-background-color: #fffdf6;
+    -fx-border-color: #c9c7b8;
+    -fx-border-width: 1px;
+}
+
+.lan-code {
+    -fx-font-family: "Consolas";
+    -fx-font-size: 16px;
+    -fx-padding: 5px 9px;
+}
+
+.network-status {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #285843;
+}
+
+.archive-table:focus-visible {
+    -fx-border-color: #99611c;
+}
+
+.club-side {
+    -fx-background-color: #285843;
+    -fx-padding: 26px 24px;
+    -fx-background-radius: 9px 0 0 9px;
+}
+
+.club-side .move-feedback {
+    -fx-text-fill: #f5f1e8;
+}
+
+.club-side-title, .club-rating {
+    -fx-font-family: "Segoe UI";
+    -fx-text-fill: #fffdf6;
+    -fx-font-size: 23px;
+    -fx-font-weight: bold;
+}
+
+.club-rating {
+    -fx-font-size: 19px;
+    -fx-text-fill: #f3d384;
+}
+
+.club-light, .club-dark {
+    -fx-font-family: "Segoe UI Symbol";
+    -fx-font-size: 29px;
+    -fx-background-color: #e9dcbf;
+    -fx-text-fill: #23342c;
+}
+
+.club-dark {
+    -fx-background-color: #567a67;
+    -fx-text-fill: #fff5d9;
+}
+
+.club-content {
+    -fx-background-color: #fffdf6;
+    -fx-border-color: #c9c7b8;
+    -fx-border-width: 1px 1px 1px 0;
+    -fx-border-radius: 0 9px 9px 0;
+    -fx-background-radius: 0 9px 9px 0;
+    -fx-padding: 22px 28px;
+}
+
+.club-side .text-field, .club-content .text-field {
+    -fx-font-family: "Segoe UI";
+    -fx-background-color: white;
+    -fx-border-color: #91a498;
+    -fx-padding: 7px 9px;
+    -fx-font-size: 15px;
+    -fx-prompt-text-fill: #64726a;
+    -fx-background-radius: 5px;
+    -fx-border-radius: 5px;
+    -fx-text-fill: #23342c;
+}
+
+.club-side .text-field:focused, .club-content .text-field:focused {
+    -fx-border-color: #99611c;
+    -fx-effect: dropshadow(gaussian, #c28d42, 3px, 0.5, 0, 0);
+}
+
+.club-feedback {
+    -fx-text-fill: #754518;
+    -fx-font-size: 14px;
+}
+
+#club-host-code {
+    -fx-font-family: "Consolas";
+    -fx-font-size: 15px;
+    -fx-text-fill: #23342c;
+    -fx-highlight-fill: #285843;
+    -fx-background-color: #fffdf6;
+}
+
+.club-contact {
+    -fx-padding: 8px 4px 12px 0;
+    -fx-border-color: transparent transparent #d7d9cb transparent;
+}
+
+.club-contact-name {
+    -fx-font-family: "Segoe UI";
+    -fx-font-weight: bold;
+    -fx-font-size: 16px;
+    -fx-text-fill: #23342c;
+}
+
+.club-scroll, .club-scroll > .viewport {
+    -fx-background-color: #fffdf6;
+    -fx-padding: 0;
+}
+

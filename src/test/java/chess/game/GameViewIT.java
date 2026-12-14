@@ -1,0 +1,596 @@
+package chess.game;
+
+import chess.net.InviteCode;
+import chess.ui.ChessApp;
+import chess.ui.GameView;
+import javafx.application.Platform;
+import javafx.css.PseudoClass;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
+import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.stage.Stage;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+
+import static chess.game.Plays.game;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Проверка настоящих элементов JavaFX. Для запуска нужен рабочий стол. */
+class GameViewIT {
+    @TempDir
+    Path folder;
+
+    @BeforeAll
+    static void start() {
+        Platform.startup(() -> Platform.setImplicitExit(false));
+    }
+
+    @AfterAll
+    static void stop() {
+        Platform.exit();
+    }
+
+    @FunctionalInterface
+    private interface FxTest {
+        void run() throws Exception;
+    }
+
+    private static void onFxThread(FxTest test) throws Exception {
+        FutureTask<Void> action = new FutureTask<>(() -> {
+            test.run();
+            return null;
+        });
+        Platform.runLater(action);
+        action.get(15, TimeUnit.SECONDS);
+    }
+
+    private static Scene scene(Game game) {
+        Scene scene = new Scene(new GameView(game), 904, 608);
+        scene.getStylesheets().add(GameView.class.getResource("/board.css").toExternalForm());
+        scene.getRoot().applyCss();
+        scene.getRoot().layout();
+        return scene;
+    }
+
+    private static void choose(Scene scene, String line) {
+        for (String address : line.split(" ")) {
+            scene.lookup("#" + address).fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED,
+                    "", "", KeyCode.ENTER, false, false, false, false));
+        }
+    }
+
+    private static String text(Scene scene, String id) {
+        return ((Label) scene.lookup("#" + id)).getText();
+    }
+
+    private static void press(Scene scene, String id) {
+        Button button = (Button) scene.lookup("#" + id);
+        assertNotNull(button, id);
+        assertFalse(button.isDisabled(), id);
+        button.fire();
+        scene.getRoot().applyCss();
+        scene.getRoot().layout();
+    }
+
+    private static Stage openApp(Path database) {
+        String previous = System.setProperty("chess.database", database.toString());
+        try {
+            Stage stage = new Stage();
+            new ChessApp().start(stage);
+            return stage;
+        } finally {
+            if (previous == null) {
+                System.clearProperty("chess.database");
+            } else {
+                System.setProperty("chess.database", previous);
+            }
+        }
+    }
+
+    @Test
+    void twoClientsShareMovesResultsAndDisconnectNotice() throws Exception {
+        Stage[] stages = new Stage[2];
+        Path database = folder.resolve("network.sqlite");
+        onFxThread(() -> {
+            stages[0] = openApp(database);
+            stages[1] = openApp(database);
+        });
+        Scene white = stages[0].getScene();
+        Scene black = stages[1].getScene();
+        try {
+            onFxThread(() -> {
+                press(white, "open-network");
+                press(white, "host-game");
+                String code = ((TextField) white.lookup("#host-code")).getText();
+                InviteCode invite = InviteCode.parse(code);
+                press(black, "open-network");
+                press(black, "join-game");
+                assertTrue(text(black, "lan-feedback").contains("полный код"));
+                String wrongCode = new InviteCode(invite.address(), invite.port(), invite.key() ^ 1).encode();
+                ((TextField) black.lookup("#join-code")).setText(wrongCode);
+                press(black, "join-game");
+            });
+            awaitFx(() -> black.lookup("#join-code") != null);
+            onFxThread(() -> {
+                assertTrue(text(black, "lan-feedback").contains("Не удалось подключиться"));
+                ((TextField) black.lookup("#join-code")).setText(((TextField) white.lookup("#host-code")).getText());
+                press(black, "join-game");
+            });
+            awaitFx(() -> white.lookup("#network-status") != null && black.lookup("#network-status") != null);
+            onFxThread(() -> {
+                assertTrue(text(white, "network-status").contains("за белых"));
+                assertTrue(text(black, "network-status").contains("за чёрных"));
+                choose(black, "f2 f3");
+                assertEquals(0, moveCount(black));
+                choose(white, "f2 f3");
+            });
+            awaitFx(() -> moveCount(black) == 1);
+            onFxThread(() -> choose(black, "e7 e5"));
+            awaitFx(() -> moveCount(white) == 2);
+            onFxThread(() -> choose(white, "g2 g4"));
+            awaitFx(() -> moveCount(black) == 3);
+            onFxThread(() -> choose(black, "d8 h4"));
+            awaitFx(() -> text(white, "turn-label").equals("Победа чёрных"));
+            onFxThread(() -> {
+                assertEquals("Победа чёрных", text(black, "turn-label"));
+                assertEquals(4, moveCount(white));
+                assertEquals(4, moveCount(black));
+                press(white, "open-history");
+                assertEquals(1, ((TableView<?>) white.lookup("#game-history")).getItems().size());
+                press(white, "back-to-game");
+                press(white, "new-game");
+            });
+            awaitFx(() -> moveCount(black) == 0);
+            onFxThread(() -> choose(white, "e2 e4"));
+            awaitFx(() -> moveCount(black) == 1);
+            onFxThread(() -> choose(black, "e7 e5"));
+            awaitFx(() -> moveCount(white) == 2);
+            onFxThread(() -> press(white, "offer"));
+            awaitFx(() -> black.lookup("#decline-draw") != null);
+            onFxThread(() -> press(black, "decline-draw"));
+            awaitFx(() -> white.lookup("#offer") != null);
+            onFxThread(() -> press(white, "offer"));
+            awaitFx(() -> black.lookup("#accept-draw") != null);
+            onFxThread(() -> press(black, "accept-draw"));
+            awaitFx(() -> text(white, "turn-label").equals("Ничья"));
+            onFxThread(() -> press(white, "new-game"));
+            awaitFx(() -> moveCount(black) == 0);
+            onFxThread(() -> press(black, "leave-network"));
+            awaitFx(() -> text(white, "network-status").contains("прервалась"));
+            onFxThread(() -> {
+                choose(white, "e2 e4");
+                assertEquals(0, moveCount(white));
+                press(white, "leave-network");
+                press(white, "open-local");
+                choose(white, "e2 e4");
+                assertEquals(1, moveCount(white));
+            });
+        } finally {
+            onFxThread(() -> {
+                stages[0].close();
+                stages[1].close();
+            });
+        }
+    }
+
+    private static void fill(Scene scene, String id, String value) {
+        ((TextField) scene.lookup("#" + id)).setText(value);
+    }
+
+    private static void snapshot(Scene scene, String screen) throws Exception {
+        if (!Boolean.getBoolean("chess.screenshots")) return;
+        scene.getRoot().applyCss();
+        scene.getRoot().layout();
+        var pixels = scene.snapshot(null);
+        int w = (int) pixels.getWidth(), h = (int) pixels.getHeight();
+        var image = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        int[] data = new int[w * h];
+        pixels.getPixelReader().getPixels(0, 0, w, h, javafx.scene.image.PixelFormat.getIntArgbInstance(), data, 0, w);
+        image.setRGB(0, 0, w, h, data, 0, w);
+        javax.imageio.ImageIO.write(image, "png", Path.of("target", "club-" + screen + ".png").toFile());
+    }
+
+    private static void register(Scene scene, String name) {
+        press(scene, "club-toggle");
+        fill(scene, "club-nick", name);
+        fill(scene, "club-password", "TestPass!123");
+        fill(scene, "club-repeat", "wrong-repeat");
+        press(scene, "club-submit");
+        assertTrue(text(scene, "club-feedback").contains("не совпадают"));
+        fill(scene, "club-repeat", "TestPass!123");
+        press(scene, "club-submit");
+    }
+
+    @Test
+    void clubPlaysRatedGamesAcrossTwoProfiles() throws Exception {
+        var windows = new Stage[2];
+        Path database = folder.resolve("host/history.sqlite");
+        onFxThread(() -> {
+            windows[0] = openApp(database);
+            windows[1] = openApp(folder.resolve("guest/history.sqlite"));
+        });
+        var a = windows[0].getScene();
+        var b = windows[1].getScene();
+        try {
+            onFxThread(() -> {
+                press(a, "open-club");
+                snapshot(a, "gateway");
+                press(a, "club-host");
+                press(b, "open-club");
+            });
+            awaitFx(() -> a.lookup("#club-host-code") != null);
+            onFxThread(() -> {
+                String code = ((javafx.scene.control.TextArea) a.lookup("#club-host-code")).getText().replace("\n", "");
+                fill(b, "club-code", code);
+                press(b, "club-join");
+                snapshot(a, "login");
+                register(a, "Алия");
+            });
+            awaitFx(() -> b.lookup("#club-toggle") != null);
+            onFxThread(() -> register(b, "Данияр"));
+            awaitFx(() -> a.lookup("#club-find") != null && b.lookup("#club-find") != null);
+            onFxThread(() -> {
+                fill(a, "find-nick", "данияр");
+                press(a, "club-find");
+            });
+            awaitFx(() -> a.lookup("#club-add") != null);
+            onFxThread(() -> press(a, "club-add"));
+            awaitFx(() -> b.lookup("#club-accept") != null);
+            onFxThread(() -> {
+                snapshot(b, "request");
+                press(b, "club-accept");
+            });
+            awaitFx(() -> a.lookup("#club-invite") != null);
+            onFxThread(() -> {
+                snapshot(a, "friends");
+                press(a, "club-invite");
+            });
+            awaitFx(() -> b.lookup("#club-start") != null);
+            onFxThread(() -> {
+                snapshot(b, "invite");
+                press(b, "club-start");
+            });
+            awaitFx(() -> a.lookup("#network-status") != null && b.lookup("#network-status") != null);
+            onFxThread(() -> {
+                assertTrue(text(a, "network-status").contains("Данияр"));
+                choose(a, "f2 f3");
+            });
+            awaitFx(() -> moveCount(b) == 1);
+            onFxThread(() -> choose(b, "e7 e5"));
+            awaitFx(() -> moveCount(a) == 2);
+            onFxThread(() -> choose(a, "g2 g4"));
+            awaitFx(() -> moveCount(b) == 3);
+            onFxThread(() -> choose(b, "d8 h4"));
+            awaitFx(() -> text(a, "network-status").contains("1184") && text(b, "network-status").contains("1216"));
+            onFxThread(() -> {
+                assertEquals("Победа чёрных", text(b, "turn-label"));
+                snapshot(b, "mate");
+                press(a, "leave-network");
+                press(b, "leave-network");
+                assertEquals("1184 Elo", text(a, "club-rating"));
+            });
+            awaitFx(() -> a.lookup("#club-invite") != null);
+            onFxThread(() -> press(a, "club-invite"));
+            awaitFx(() -> b.lookup("#club-start") != null);
+            onFxThread(() -> press(b, "club-start"));
+            awaitFx(() -> a.lookup("#network-status") != null && b.lookup("#network-status") != null);
+            onFxThread(() -> choose(a, "e2 e4"));
+            awaitFx(() -> moveCount(b) == 1);
+            onFxThread(() -> choose(b, "e7 e5"));
+            awaitFx(() -> moveCount(a) == 2);
+            onFxThread(() -> press(a, "offer"));
+            awaitFx(() -> b.lookup("#accept-draw") != null);
+            onFxThread(() -> press(b, "accept-draw"));
+            awaitFx(() -> text(a, "network-status").contains("1185") && text(b, "network-status").contains("1215"));
+            onFxThread(() -> {
+                press(b, "leave-network");
+                press(b, "club-logout");
+            });
+            awaitFx(() -> b.lookup("#club-submit") != null);
+            onFxThread(() -> {
+                fill(b, "club-nick", "Данияр");
+                fill(b, "club-password", "TestPass!123");
+                press(b, "club-submit");
+            });
+            awaitFx(() -> b.lookup("#club-rating") != null);
+            onFxThread(() -> assertEquals("1215 Elo", text(b, "club-rating")));
+            assertFalse(Files.exists(folder.resolve("guest/club.sqlite")));
+            assertEquals(2, new chess.storage.GameRepository(database).history().size());
+        } finally {
+            onFxThread(() -> {
+                windows[1].close();
+                windows[0].close();
+            });
+        }
+    }
+
+    @Test
+    void mainMenuKeepsPositionAndSettings() throws Exception {
+        onFxThread(() -> {
+            Path path = folder.resolve("history.sqlite");
+            Stage stage = openApp(path);
+            try {
+                Scene scene = stage.getScene();
+                snapshot(scene, "menu");
+                assertNull(scene.lookup("#new-game"));
+                press(scene, "open-network");
+                press(scene, "lan-back");
+                press(scene, "open-club");
+                press(scene, "club-back");
+                press(scene, "open-local");
+                choose(scene, "e2 e4");
+                press(scene, "main-menu");
+                press(scene, "open-settings");
+                ((javafx.scene.control.CheckBox) scene.lookup("#blue-board")).fire();
+                ((javafx.scene.control.CheckBox) scene.lookup("#move-hints")).fire();
+                snapshot(scene, "settings");
+                press(scene, "settings-back");
+                press(scene, "open-history");
+                press(scene, "back-to-game");
+                press(scene, "open-local");
+                assertEquals(1, moveCount(scene));
+                assertTrue(scene.lookup("#e4").getAccessibleText().contains("пешка"));
+                press(scene, "new-game");
+                press(scene, "confirm");
+                assertEquals(0, moveCount(scene));
+                press(scene, "main-menu");
+                ((Button) scene.lookup("#exit-game")).fire();
+                assertFalse(stage.isShowing());
+            } finally {
+                stage.close();
+            }
+            Stage reopened = openApp(path);
+            try {
+                press(reopened.getScene(), "open-settings");
+                assertTrue(((javafx.scene.control.CheckBox) reopened.getScene().lookup("#blue-board")).isSelected());
+                assertFalse(((javafx.scene.control.CheckBox) reopened.getScene().lookup("#move-hints")).isSelected());
+            } finally {
+                reopened.close();
+            }
+        });
+    }
+
+    private static int moveCount(Scene scene) {
+        return ((ListView<?>) scene.lookup("#move-history")).getItems().size();
+    }
+
+    private static void awaitFx(BooleanSupplier condition) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+        do {
+            FutureTask<Boolean> check = new FutureTask<>(condition::getAsBoolean);
+            Platform.runLater(check);
+            if (check.get(2, TimeUnit.SECONDS)) {
+                return;
+            }
+            Thread.sleep(30);
+        } while (System.nanoTime() < deadline);
+        fail("Сетевое обновление так и не появилось в окне");
+    }
+
+    @Test
+    void completeWhiteWinAndResetFromHistory() throws Exception {
+        onFxThread(() -> {
+            Stage stage = openApp(folder.resolve("история.sqlite"));
+            try {
+                Scene scene = stage.getScene();
+                press(scene, "open-local");
+                assertEquals(64, scene.getRoot().lookupAll(".square").size());
+                assertTrue(scene.lookup("#a1").getStyleClass().contains("square-dark"));
+                assertTrue(scene.lookup("#h1").getStyleClass().contains("square-light"));
+                choose(scene, "a1 a3");
+                assertTrue(text(scene, "move-feedback").contains("нельзя"));
+                choose(scene, "a1");
+                assertFalse(text(scene, "move-feedback").isBlank());
+                choose(scene, "e2 e4 e7 e5 f1 c4 b8 c6 d1 h5 g8 f6 h5 f7");
+                assertEquals("Победа белых", text(scene, "turn-label"));
+                choose(scene, "a7 a6");
+                ListView<?> history = (ListView<?>) scene.lookup("#move-history");
+                assertEquals(7, history.getItems().size());
+                assertEquals("4. h5 × f7", history.getItems().getLast());
+                press(scene, "open-history");
+                TableView<?> table = (TableView<?>) scene.lookup("#game-history");
+                assertEquals(1, table.getItems().size());
+                assertEquals("Победа белых", table.getColumns().get(1).getCellData(0));
+                assertEquals("Мат", table.getColumns().get(2).getCellData(0));
+                press(scene, "back-to-game");
+                press(scene, "new-game");
+                assertEquals(32, scene.getRoot().lookupAll(".piece").size());
+                assertEquals("Ход белых", text(scene, "turn-label"));
+                assertTrue(history.getItems().isEmpty());
+            } finally {
+                stage.close();
+            }
+        });
+    }
+
+    @Test
+    void historyShowsMateAndDrawAfterReopeningApp() throws Exception {
+        onFxThread(() -> {
+            Path database = folder.resolve("history.sqlite");
+            Stage first = openApp(database);
+            try {
+                Scene scene = first.getScene();
+                press(scene, "open-local");
+                choose(scene, "f2 f3 e7 e5 g2 g4 d8 h4");
+                press(scene, "new-game");
+                choose(scene, "e2 e4 e7 e5");
+                press(scene, "open-history");
+                assertEquals(1, ((TableView<?>) scene.lookup("#game-history")).getItems().size());
+                press(scene, "back-to-game");
+                assertTrue(scene.lookup("#e4").getAccessibleText().contains("пешка"));
+                press(scene, "offer");
+                press(scene, "confirm");
+            } finally {
+                first.close();
+            }
+
+            Stage restarted = openApp(database);
+            try {
+                Scene scene = restarted.getScene();
+                for (int visit = 0; visit < 2; visit++) {
+                    press(scene, "open-history");
+                    TableView<?> table = (TableView<?>) scene.lookup("#game-history");
+                    assertEquals(2, table.getItems().size());
+                    assertEquals("Ничья", table.getColumns().get(1).getCellData(0));
+                    assertEquals("Соглашение игроков", table.getColumns().get(2).getCellData(0));
+                    assertEquals("Победа чёрных", table.getColumns().get(1).getCellData(1));
+                    assertEquals("Мат", table.getColumns().get(2).getCellData(1));
+                    assertTrue(table.getColumns().getFirst().getCellData(0).toString()
+                            .matches("\\d{2}\\.\\d{2}\\.\\d{4} \\d{2}:\\d{2}:\\d{2}"));
+                    press(scene, "back-to-game");
+                }
+            } finally {
+                restarted.close();
+            }
+        });
+    }
+
+    @Test
+    void failedSaveCanBeRetriedAfterStartingAnotherGame() throws Exception {
+        onFxThread(() -> {
+            Path blocked = Files.createFile(folder.resolve("blocked"));
+            Stage stage = openApp(blocked.resolve("history.sqlite"));
+            try {
+                Scene scene = stage.getScene();
+                press(scene, "open-local");
+                choose(scene, "f2 f3 e7 e5 g2 g4 d8 h4");
+                assertEquals("Победа чёрных", text(scene, "turn-label"));
+                assertTrue(scene.lookup("#retry-save").getParent().isVisible());
+                press(scene, "new-game");
+                press(scene, "open-history");
+                assertEquals("Не удалось открыть историю партий.", text(scene, "history-placeholder"));
+                Files.move(blocked, folder.resolve("blocker"));
+                press(scene, "reload-history");
+                assertTrue(((TableView<?>) scene.lookup("#game-history")).getItems().isEmpty());
+                press(scene, "back-to-game");
+                press(scene, "retry-save");
+                assertFalse(scene.lookup("#retry-save").getParent().isVisible());
+                press(scene, "open-history");
+                TableView<?> table = (TableView<?>) scene.lookup("#game-history");
+                assertEquals(1, table.getItems().size());
+                assertEquals("Мат", table.getColumns().get(2).getCellData(0));
+            } finally {
+                stage.close();
+            }
+        });
+    }
+
+    @Test
+    void agreementResignationRestartAndCaptureHistory() throws Exception {
+        onFxThread(() -> {
+            Game game = new Game();
+            Scene scene = scene(game);
+            assertTrue(scene.lookup("#offer").isDisabled());
+            choose(scene, "e2 e4 e7 e5 g1 f3 b8 c6 f3 e5");
+            ListView<?> history = (ListView<?>) scene.lookup("#move-history");
+            assertEquals("3. f3 × e5", history.getItems().getLast());
+            press(scene, "offer");
+            press(scene, "cancel");
+            assertFalse(game.finished());
+            press(scene, "offer");
+            assertTrue(text(scene, "question").contains("Белые"));
+            press(scene, "confirm");
+            assertEquals(EndReason.AGREEMENT, game.reason());
+            assertEquals("Ничья", text(scene, "turn-label"));
+            assertNull(scene.lookup("#resign"));
+            press(scene, "new-game");
+            assertEquals("Ход белых", text(scene, "turn-label"));
+            assertTrue(history.getItems().isEmpty());
+            assertEquals(32, scene.getRoot().lookupAll(".piece").size());
+            choose(scene, "e2 e4");
+            press(scene, "new-game");
+            press(scene, "cancel");
+            assertEquals(1, game.moves().size());
+            press(scene, "resign");
+            press(scene, "confirm");
+            assertEquals("Победа белых", text(scene, "turn-label"));
+            assertTrue(text(scene, "move-feedback").contains("сдались"));
+        });
+    }
+
+    @Test
+    void chooseCurrentOrIntendedDrawWithoutMoving() throws Exception {
+        onFxThread(() -> {
+            Game game = new Game();
+            Scene scene = scene(game);
+            assertNull(scene.lookup("#claim"));
+            choose(scene, "g1 f3 g8 f6 f3 g1 f6 g8 g1 f3 g8 f6 f3 g1");
+            press(scene, "claim");
+            ComboBox<?> options = (ComboBox<?>) scene.lookup("#claim-choices");
+            assertEquals("Перед ходом f6 → g8", options.getValue());
+            press(scene, "confirm");
+            assertEquals(EndReason.THREEFOLD_REPETITION, game.reason());
+            assertEquals(7, game.moves().size());
+            assertTrue(scene.lookup("#f6").getAccessibleText().contains("конь"));
+            assertTrue(text(scene, "move-feedback").contains("повторению"));
+            Scene clock = scene(DrawRulesTest.clock("7k/8/8/8/8/8/8/KR6", 100));
+            press(clock, "claim");
+            assertTrue(((ComboBox<?>) clock.lookup("#claim-choices")).getValue().toString().contains("50"));
+            press(clock, "confirm");
+            assertTrue(text(clock, "move-feedback").contains("50"));
+            Scene bare = scene(game("7k/8/8/8/8/8/8/K7", Piece.Color.WHITE));
+            assertTrue(text(bare, "move-feedback").contains("невозможен"));
+        });
+    }
+
+    @Test
+    void specialMovesUpdateEveryAffectedSquareAndHistory() throws Exception {
+        onFxThread(() -> {
+            Scene castle = scene(new Game(new Position(Plays.board("k7/8/8/8/8/8/8/4K2R"),
+                    Piece.Color.WHITE, CastlingRights.ALL, null)));
+            choose(castle, "e1 g1");
+            assertEquals("h1", castle.lookup("#h1").getAccessibleText());
+            assertTrue(castle.lookup("#f1").getAccessibleText().contains("ладья"));
+            assertTrue(((ListView<?>) castle.lookup("#move-history")).getItems().getFirst().toString().contains("O-O"));
+            Scene capture = scene(new Game());
+            choose(capture, "e2 e4 a7 a6 e4 e5 d7 d5 e5 d6");
+            assertEquals("d5", capture.lookup("#d5").getAccessibleText());
+            assertTrue(capture.lookup("#d6").getAccessibleText().contains("пешка"));
+            Game game = game("1r5k/P7/8/8/8/8/8/6K1", Piece.Color.WHITE);
+            Scene promotion = scene(game);
+            choose(promotion, "a7 b8");
+            assertTrue(game.moves().isEmpty());
+            Button knight = (Button) promotion.lookup("#promote-KNIGHT");
+            assertTrue(knight.getParent().isVisible());
+            knight.fire();
+            assertTrue(promotion.lookup("#b8").getAccessibleText().contains("конь"));
+            assertFalse(knight.getParent().isVisible());
+            assertEquals(1, game.moves().size());
+        });
+    }
+
+    @Test
+    void showCheckMateAndStalemate() throws Exception {
+        onFxThread(() -> {
+            Scene scene = scene(new Game());
+            choose(scene, "f2");
+            assertTrue(scene.lookup("#f3").getPseudoClassStates().contains(PseudoClass.getPseudoClass("legal")));
+            choose(scene, "f3 e7 e5 g2 g4 d8 h4 a2 a3");
+            assertEquals("Победа чёрных", text(scene, "turn-label"));
+            assertTrue(text(scene, "move-feedback").contains("Мат"));
+            assertEquals(4, ((ListView<?>) scene.lookup("#move-history")).getItems().size());
+            assertTrue(scene.lookup("#e1").getPseudoClassStates().contains(PseudoClass.getPseudoClass("check")));
+            Scene stalemate = scene(game("k7/8/1QK5/8/8/8/8/8", Piece.Color.BLACK));
+            assertEquals("Ничья", text(stalemate, "turn-label"));
+            assertTrue(text(stalemate, "move-feedback").contains("Пат"));
+            Scene check = scene(game("k3r3/8/8/8/8/8/3B4/4K3", Piece.Color.WHITE));
+            assertTrue(text(check, "turn-label").contains("Шах"));
+            choose(check, "d2 e3");
+            assertEquals("Ход чёрных", text(check, "turn-label"));
+        });
+    }
+}
