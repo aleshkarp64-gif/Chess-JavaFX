@@ -56,7 +56,7 @@ foreach ($part in @('bcpkix','bcutil','bcprov')) {
 # jpackage builds a portable folder with a native launcher and a private JVM.
 # Put JavaFX on the module path only, outside the launcher classpath.
 $packageOptions = @(
-    '--type', 'app-image', '--name', 'Chess', '--app-version', '1.3.0',
+    '--type', 'app-image', '--name', 'Chess', '--app-version', $pom.project.version,
     '--dest', $build.FullName, '--input', $inputDir.FullName,
     '--main-jar', 'chess.jar', '--main-class', 'chess.ui.ChessApp',
     '--add-modules', 'java.desktop,java.sql.rowset,jdk.unsupported,jdk.localedata,java.management,java.naming,jdk.crypto.ec',
