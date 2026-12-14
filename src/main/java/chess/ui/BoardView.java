@@ -28,6 +28,7 @@ final class BoardView extends GridPane {
     private final StackPane[][] squares = new StackPane[Board.SIZE][Board.SIZE];
     private final Game game;
     private final PieceDragHandler drag;
+    final MoveAnimator animator = new MoveAnimator(this);
 
     BoardView(Game game, boolean flipped, GameView view) {
         this.game = game;
@@ -97,6 +98,7 @@ final class BoardView extends GridPane {
 
     void refresh(Move last) {
         drag.cancel();
+        animator.finish();
         for (Square address : Square.ALL) {
             drawPiece(address);
             cell(address).pseudoClassStateChanged(LAST, last != null

@@ -596,6 +596,27 @@ class GameViewIT {
     }
 
     @Test
+    void animateOnceAndStopOnRestart() throws Exception {
+        onFxThread(() -> {
+            Scene s = scene(new Game());
+            choose(s, "e2 e4");
+            assertEquals(128, s.lookup("#e4 .piece").getTranslateY(), 0.1);
+            drag(s, "e7", "e5");
+            assertEquals(0, s.lookup("#e5 .piece").getTranslateY());
+            choose(s, "g1 f3");
+            press(s, "new-game");
+            press(s, "confirm");
+            assertTrue(s.getRoot().lookupAll(".piece").stream()
+                    .allMatch(node -> node.getTranslateX() == 0 && node.getTranslateY() == 0));
+            Scene castle = scene(new Game(new Position(Plays.board("k7/8/8/8/8/8/8/4K2R"),
+                    Piece.Color.WHITE, CastlingRights.ALL, null)));
+            choose(castle, "e1 g1");
+            assertEquals(-128, castle.lookup("#g1 .piece").getTranslateX(), 0.1);
+            assertEquals(128, castle.lookup("#f1 .piece").getTranslateX(), 0.1);
+        });
+    }
+
+    @Test
     void dragRespectsTurnAndPositionAndCanBeCancelled() throws Exception {
         onFxThread(() -> {
             Scene s = scene(new Game());
@@ -633,6 +654,7 @@ class GameViewIT {
             assertEquals("", text(s, "black-lead"));
             assertEquals(2, s.getRoot().lookupAll(".trophy").size());
             choose(s, "b1 c3");
+            choose(s, "d5");
             snapshot(s, "balance");
             press(s, "new-game");
             press(s, "confirm");

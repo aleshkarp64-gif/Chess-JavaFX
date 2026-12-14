@@ -42,6 +42,8 @@ public final class GameView extends HBox {
     private final VBox saveWarning = new VBox(4);
     private Square selected;
     private Square promotionTarget;
+    private Square draggedTo;
+    private int shownMoves = -1;
     private UUID reportedResult;
 
     public GameView(Game game) {
@@ -154,6 +156,7 @@ public final class GameView extends HBox {
             promotion.setVisible(false);
             actions.setVisible(true);
             promotionTarget = null;
+            draggedTo = null;
             feedback.setText("Выбери клетку назначения.");
         });
         promotion.add(cancel, 0, 2, 2, 1);
@@ -180,13 +183,17 @@ public final class GameView extends HBox {
         return true;
     }
 
-    void drop(Square origin, Square end) {
-        if (!canMove() || !origin.equals(selected)) return;
+    boolean drop(Square origin, Square end) {
+        if (!canMove() || !origin.equals(selected)) return false;
         if (end == null || origin.equals(end)) {
             feedback.setText("Выбери клетку назначения.");
-            return;
+            return false;
         }
-        attemptMove(end, null);
+        draggedTo = end;
+        var result = attemptMove(end, null);
+        if (result == Game.MoveResult.MOVED || result == Game.MoveResult.PROMOTION_REQUIRED) return true;
+        draggedTo = null;
+        return false;
     }
 
     void selectOrMove(Square address) {
@@ -212,7 +219,7 @@ public final class GameView extends HBox {
         attemptMove(address, null);
     }
 
-    private void attemptMove(Square address, Piece.Type choice) {
+    private Game.MoveResult attemptMove(Square address, Piece.Type choice) {
         Game.MoveResult result = lan == null ? game.tryMove(selected, address, choice)
                 : lan.move(selected, address, choice);
         switch (result) {
@@ -227,6 +234,7 @@ public final class GameView extends HBox {
             }
             case WRONG_TURN -> feedback.setText("Сейчас ход другой стороны.");
         }
+        return result;
     }
 
     void afterAction() {
@@ -252,8 +260,20 @@ public final class GameView extends HBox {
         int difference = MaterialBalance.difference(game.board());
         white.refresh(moves, difference, !game.finished() && game.turn() == Piece.Color.WHITE);
         black.refresh(moves, difference, !game.finished() && game.turn() == Piece.Color.BLACK);
-        board.refresh(moves.isEmpty() ? null : moves.getLast());
+        // В клубе отправка, применение хода и получение Elo вызывают отдельные обновления.
+        boolean newMove = shownMoves >= 0 && moves.size() == shownMoves + 1;
+        if (moves.size() != shownMoves || moves.isEmpty()) {
+            board.refresh(moves.isEmpty() ? null : moves.getLast());
+        }
+        shownMoves = moves.size();
         markSelection(null);
+        if (newMove) {
+            Move last = moves.getLast();
+            if (getScene() != null) board.animator.play(last, last.to().equals(draggedTo));
+            draggedTo = null;
+        } else if (lan == null || !lan.connected() || game.finished()) {
+            draggedTo = null;
+        }
         feedback.setText(moves.isEmpty() ? "Выбери фигуру и клетку назначения."
                 : game.inCheck() ? "Защити своего короля." : "Выбери фигуру для хода.");
         showTurn();

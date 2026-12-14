@@ -31,6 +31,7 @@ final class PieceDragHandler {
         cell.setOnMousePressed(event -> {
             if (event.getButton() != MouseButton.PRIMARY) return;
             cancel();
+            board.animator.finish();
             cell.requestFocus();
             origin = address;
             start = point(event);
@@ -51,16 +52,24 @@ final class PieceDragHandler {
             if (origin == null || event.getButton() != MouseButton.PRIMARY) return;
             Square end = squareAt(point(event));
             boolean dragged = moving != null;
+            double x = dragged ? moving.getTranslateX() : 0;
+            double y = dragged ? moving.getTranslateY() : 0;
             cancel();
-            if (dragged) view.drop(address, end);
-            else if (address.equals(end)) view.selectOrMove(address);
+            if (dragged) {
+                if (!view.drop(address, end)) board.animator.returnPiece(address, x, y);
+            } else if (address.equals(end)) {
+                view.selectOrMove(address);
+            }
         });
         cell.setOnKeyPressed(event -> {
             if (event.getCode() == KeyCode.ESCAPE && origin != null) {
+                boolean active = moving != null;
                 cancel();
+                if (active) view.drop(address, null);
                 event.consume();
             } else if (event.getCode() == KeyCode.ENTER || event.getCode() == KeyCode.SPACE) {
                 cancel();
+                board.animator.finish();
                 view.selectOrMove(address);
                 event.consume();
             }
