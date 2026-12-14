@@ -573,6 +573,30 @@ class GameViewIT {
         });
     }
 
+    private static boolean marked(Scene scene, String square, String state) {
+        return scene.lookup("#" + square).getPseudoClassStates().contains(PseudoClass.getPseudoClass(state));
+    }
+
+    @Test
+    void lastMoveSurvivesSelectionAndShowsLegalCaptures() throws Exception {
+        onFxThread(() -> {
+            Scene s = scene(new Game());
+            choose(s, "e2");
+            assertNotNull(s.lookup("#e4 .move-dot"));
+            choose(s, "e4 d7 d5 e4");
+            assertNotNull(s.lookup("#d5 .capture-ring"));
+            assertFalse(marked(s, "e2", "last-move"));
+            assertTrue(marked(s, "d5", "last-move"));
+            assertTrue(marked(s, "d7", "last-move"));
+            choose(s, "d5");
+            assertTrue(marked(s, "e4", "last-move"));
+            assertFalse(marked(s, "d7", "last-move"));
+            press(s, "new-game");
+            press(s, "confirm");
+            assertTrue(s.getRoot().lookupAll(".square:last-move").isEmpty());
+        });
+    }
+
     @Test
     void showCheckMateAndStalemate() throws Exception {
         onFxThread(() -> {

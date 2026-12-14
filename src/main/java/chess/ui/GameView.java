@@ -221,7 +221,7 @@ public final class GameView extends HBox {
         promotion.setVisible(false);
         actions.setVisible(true);
         promotionTarget = null;
-        board.refresh();
+        board.refresh(moves.isEmpty() ? null : moves.getLast());
         markSelection(null);
         feedback.setText(moves.isEmpty() ? "Выбери фигуру и клетку назначения."
                 : game.inCheck() ? "Защити своего короля." : "Выбери фигуру для хода.");

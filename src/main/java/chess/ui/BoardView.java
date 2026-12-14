@@ -2,6 +2,7 @@ package chess.ui;
 
 import chess.game.Board;
 import chess.game.Game;
+import chess.game.Move;
 import chess.game.Piece;
 import chess.game.Square;
 import javafx.css.PseudoClass;
@@ -13,6 +14,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.StackPane;
+import javafx.scene.shape.Circle;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextBoundsType;
 
@@ -26,6 +28,7 @@ final class BoardView extends GridPane {
     private static final PseudoClass LEGAL = PseudoClass.getPseudoClass("legal");
     private static final PseudoClass CHECK = PseudoClass.getPseudoClass("check");
 
+    private static final PseudoClass LAST = PseudoClass.getPseudoClass("last-move");
     private final StackPane[][] squares = new StackPane[Board.SIZE][Board.SIZE];
     private final Game game;
     private final Consumer<Square> choose;
@@ -81,7 +84,9 @@ final class BoardView extends GridPane {
 
     void markSelection(Square selected, Square address) {
         for (Square square : Square.ALL) {
-            squares[square.row()][square.column()].pseudoClassStateChanged(LEGAL, false);
+            StackPane cell = cell(square);
+            cell.pseudoClassStateChanged(LEGAL, false);
+            cell.getChildren().removeIf(Circle.class::isInstance);
         }
         if (selected != null) {
             squares[selected.row()][selected.column()].pseudoClassStateChanged(SELECTED, false);
@@ -90,14 +95,26 @@ final class BoardView extends GridPane {
         if (selected != null) {
             squares[selected.row()][selected.column()].pseudoClassStateChanged(SELECTED, true);
             for (Square to : game.destinations(selected)) {
-                squares[to.row()][to.column()].pseudoClassStateChanged(LEGAL, true);
+                boolean capture = game.board().pieceAt(to) != null
+                        || (game.board().pieceAt(selected).type() == Piece.Type.PAWN && selected.column() != to.column());
+                Circle hint = new Circle(capture ? 27 : 8);
+                hint.getStyleClass().addAll("move-hint", capture ? "capture-ring" : "move-dot");
+                hint.setMouseTransparent(true);
+                cell(to).pseudoClassStateChanged(LEGAL, true);
+                cell(to).getChildren().add(hint);
             }
         }
     }
 
-    void refresh() {
+    StackPane cell(Square address) {
+        return squares[address.row()][address.column()];
+    }
+
+    void refresh(Move last) {
         for (Square address : Square.ALL) {
             drawPiece(address);
+            cell(address).pseudoClassStateChanged(LAST, last != null
+                    && (address.equals(last.from()) || address.equals(last.to())));
             Piece piece = game.board().pieceAt(address);
             boolean checkedKing = game.inCheck() && piece != null
                     && piece.type() == Piece.Type.KING && piece.color() == game.turn();

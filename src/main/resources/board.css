@@ -64,37 +64,36 @@
     -fx-border-width: 2px;
 }
 
-.square:legal {
-    -fx-border-color: #174e3d;
-    -fx-border-insets: 3px;
-    -fx-border-width: 3px;
-    -fx-background-color: #a9c990;
+.square-light:last-move {
+    -fx-background-color: #f8df87;
+}
+
+.square-dark:last-move {
+    -fx-background-color: #d9b854;
 }
 
 .square:check {
     -fx-background-color: #df8874;
 }
 
-.board-window:no-hints .square-dark:legal {
-    -fx-background-color: -board-dark;
-    -fx-border-width: 0;
+.move-dot {
+    -fx-fill: rgba(12, 51, 35, 0.50);
 }
 
-.board-window:no-hints .square-light:legal {
-    -fx-background-color: -board-light;
-    -fx-border-width: 0;
+.capture-ring {
+    -fx-stroke: rgba(12, 51, 35, 0.66);
+    -fx-stroke-width: 5px;
+    -fx-fill: transparent;
 }
 
-.square-light:selected {
-    -fx-border-color: #79501f;
-    -fx-border-width: 4px;
-    -fx-border-insets: 0;
+.board-window:no-hints .move-hint {
+    -fx-opacity: 0;
 }
 
-.square-dark:selected {
-    -fx-border-color: #f3d384;
-    -fx-border-width: 4px;
-    -fx-border-insets: 0;
+.square:selected {
+    -fx-border-color: #ffcf56, #78511c;
+    -fx-border-width: 4px, 1px;
+    -fx-border-insets: 0, 4px;
 }
 
 .coordinate {
