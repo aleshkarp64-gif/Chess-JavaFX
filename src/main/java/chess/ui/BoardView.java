@@ -10,15 +10,11 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
 import javafx.scene.control.Label;
-import javafx.scene.input.KeyCode;
-import javafx.scene.input.MouseButton;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.StackPane;
 import javafx.scene.shape.Circle;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextBoundsType;
-
-import java.util.function.Consumer;
 
 /** Рисует доску в ориентации игрока и передаёт шахматные адреса экрану партии. */
 final class BoardView extends GridPane {
@@ -31,11 +27,11 @@ final class BoardView extends GridPane {
     private static final PseudoClass LAST = PseudoClass.getPseudoClass("last-move");
     private final StackPane[][] squares = new StackPane[Board.SIZE][Board.SIZE];
     private final Game game;
-    private final Consumer<Square> choose;
+    private final PieceDragHandler drag;
 
-    BoardView(Game game, boolean flipped, Consumer<Square> choose) {
+    BoardView(Game game, boolean flipped, GameView view) {
         this.game = game;
-        this.choose = choose;
+        drag = new PieceDragHandler(this, view);
         setAlignment(Pos.CENTER);
         // Правый отступ уравновешивает подписи рядов слева.
         setPadding(new Insets(0, COORDINATE_SIZE, 0, 0));
@@ -67,18 +63,7 @@ final class BoardView extends GridPane {
         square.getStyleClass().addAll("square", light ? "square-light" : "square-dark");
         square.setAccessibleRole(AccessibleRole.BUTTON);
         square.setFocusTraversable(true);
-        square.setOnMouseClicked(event -> {
-            if (event.getButton() == MouseButton.PRIMARY) {
-                square.requestFocus();
-                choose.accept(address);
-            }
-        });
-        square.setOnKeyPressed(event -> {
-            if (event.getCode() == KeyCode.ENTER || event.getCode() == KeyCode.SPACE) {
-                choose.accept(address);
-                event.consume();
-            }
-        });
+        drag.install(square, address);
         return square;
     }
 
@@ -111,6 +96,7 @@ final class BoardView extends GridPane {
     }
 
     void refresh(Move last) {
+        drag.cancel();
         for (Square address : Square.ALL) {
             drawPiece(address);
             cell(address).pseudoClassStateChanged(LAST, last != null

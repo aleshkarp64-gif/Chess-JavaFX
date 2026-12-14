@@ -14,6 +14,8 @@ import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.MouseButton;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -139,7 +141,7 @@ class GameViewIT {
                 choose(white, "f2 f3");
             });
             awaitFx(() -> moveCount(black) == 1);
-            onFxThread(() -> choose(black, "e7 e5"));
+            onFxThread(() -> drag(black, "e7", "e5"));
             awaitFx(() -> moveCount(white) == 2);
             onFxThread(() -> choose(white, "g2 g4"));
             awaitFx(() -> moveCount(black) == 3);
@@ -157,7 +159,7 @@ class GameViewIT {
             awaitFx(() -> moveCount(black) == 0);
             onFxThread(() -> choose(white, "e2 e4"));
             awaitFx(() -> moveCount(black) == 1);
-            onFxThread(() -> choose(black, "e7 e5"));
+            onFxThread(() -> drag(black, "e7", "e5"));
             awaitFx(() -> moveCount(white) == 2);
             onFxThread(() -> press(white, "offer"));
             awaitFx(() -> black.lookup("#decline-draw") != null);
@@ -267,7 +269,7 @@ class GameViewIT {
             awaitFx(() -> a.lookup("#network-status") != null && b.lookup("#network-status") != null);
             onFxThread(() -> {
                 assertTrue(text(a, "network-status").contains("Данияр"));
-                choose(a, "f2 f3");
+                drag(a, "f2", "f3");
             });
             awaitFx(() -> moveCount(b) == 1);
             onFxThread(() -> choose(b, "e7 e5"));
@@ -574,6 +576,45 @@ class GameViewIT {
             assertTrue(promotion.lookup("#b8").getAccessibleText().contains("конь"));
             assertFalse(knight.getParent().isVisible());
             assertEquals(1, game.moves().size());
+        });
+    }
+
+    private static void drag(Scene scene, String from, String to) {
+        scene.getRoot().applyCss();
+        scene.getRoot().layout();
+        var cell = scene.lookup("#" + from);
+        var start = cell.localToScene(32, 32);
+        var end = to == null ? new javafx.geometry.Point2D(-10, -10)
+                : scene.lookup("#" + to).localToScene(32, 32);
+        for (var type : java.util.List.of(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_DRAGGED,
+                MouseEvent.MOUSE_RELEASED)) {
+            var point = type == MouseEvent.MOUSE_PRESSED ? start : end;
+            cell.fireEvent(new MouseEvent(type, point.getX(), point.getY(), 0, 0, MouseButton.PRIMARY,
+                    1, false, false, false, false, type != MouseEvent.MOUSE_RELEASED,
+                    false, false, false, false, false, null));
+        }
+    }
+
+    @Test
+    void dragRespectsTurnAndPositionAndCanBeCancelled() throws Exception {
+        onFxThread(() -> {
+            Scene s = scene(new Game());
+            drag(s, "e7", "e5");
+            drag(s, "e2", null);
+            drag(s, "e2", "e5");
+            assertEquals(0, moveCount(s));
+            drag(s, "e2", "e4");
+            assertEquals(1, moveCount(s));
+            assertTrue(marked(s, "e4", "last-move"));
+            drag(s, "d7", "d5");
+            drag(s, "e4", "d5");
+            assertEquals("+1", text(s, "white-lead"));
+            assertEquals(3, moveCount(s));
+            Scene promotion = scene(game("1r5k/P7/8/8/8/8/8/6K1", Piece.Color.WHITE));
+            drag(promotion, "a7", "b8");
+            assertEquals(0, moveCount(promotion));
+            press(promotion, "promote-QUEEN");
+            assertEquals("+9", text(promotion, "white-lead"));
         });
     }
 

@@ -100,7 +100,7 @@ public final class GameView extends HBox {
         setAlignment(Pos.CENTER);
         setSpacing(12);
         boolean flipped = lan != null && lan.player == Piece.Color.BLACK;
-        board = new BoardView(game, flipped, this::selectOrMove);
+        board = new BoardView(game, flipped, this);
         white = new CapturedPiecesView(Piece.Color.WHITE, lan == null ? "Белые" : lan.playerName(Piece.Color.WHITE));
         black = new CapturedPiecesView(Piece.Color.BLACK, lan == null ? "Чёрные" : lan.playerName(Piece.Color.BLACK));
         VBox table = new VBox(flipped ? white : black, board, flipped ? black : white);
@@ -167,10 +167,30 @@ public final class GameView extends HBox {
         return panel;
     }
 
-    private void selectOrMove(Square address) {
-        if (game.finished() || promotionTarget != null || actions.confirming() || (lan != null && !lan.canPlay())) {
+    private boolean canMove() {
+        return !game.finished() && promotionTarget == null && !actions.confirming()
+                && (lan == null || lan.canPlay());
+    }
+
+    boolean startDrag(Square origin) {
+        Piece piece = game.board().pieceAt(origin);
+        if (!canMove() || piece == null || piece.color() != game.turn()) return false;
+        markSelection(origin);
+        feedback.setText("Отпусти фигуру на нужной клетке.");
+        return true;
+    }
+
+    void drop(Square origin, Square end) {
+        if (!canMove() || !origin.equals(selected)) return;
+        if (end == null || origin.equals(end)) {
+            feedback.setText("Выбери клетку назначения.");
             return;
         }
+        attemptMove(end, null);
+    }
+
+    void selectOrMove(Square address) {
+        if (!canMove()) return;
         Piece piece = game.board().pieceAt(address.column(), address.row());
         if (address.equals(selected)) {
             markSelection(null);

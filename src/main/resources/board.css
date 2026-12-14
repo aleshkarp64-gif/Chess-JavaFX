@@ -370,3 +370,9 @@
     -fx-font-size: 21px;
     -fx-stroke-width: 0.65px;
 }
+
+.square:drop-target {
+    -fx-border-color: #fffdf6, #285843;
+    -fx-border-width: 2px, 2px;
+    -fx-border-insets: 0, 2px;
+}
