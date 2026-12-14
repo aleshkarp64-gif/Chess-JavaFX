@@ -37,6 +37,7 @@ public final class ChessApp extends Application {
     private ClubView club;
     private MainMenu menu;
     private boolean historyFromMenu;
+    private final SoundPlayer sounds = new SoundPlayer();
     private final Game local = new Game();
     private Stage stage;
 
@@ -48,7 +49,7 @@ public final class ChessApp extends Application {
                 this::openLocal, this::openLobby, this::openClub, this::openHistory,
                 () -> stage.fireEvent(new WindowEvent(stage, WindowEvent.WINDOW_CLOSE_REQUEST)));
         localGame = new GameView(local, null, this::onCompleted, this::openHistory, this::savePending,
-                this::leaveLobby);
+                this::leaveLobby, sounds::play);
         gameView = localGame;
         lobby = new LanLobby(this::startLanGame, () -> gameView.afterAction(), this::leaveLobby);
         club = new ClubView(databasePath().resolveSibling("club.sqlite"), this::startLanGame,
@@ -76,6 +77,7 @@ public final class ChessApp extends Application {
             }
         });
         stage.setOnHidden(event -> {
+            sounds.close();
             lobby.close();
             club.close();
         });
@@ -152,7 +154,7 @@ public final class ChessApp extends Application {
 
     private void startLanGame(LanGame lan) {
         gameView = new GameView(lan.game, lan, this::onCompleted, this::openHistory, this::savePending,
-                lan.rated() ? this::leaveClubGame : this::leaveLobby);
+                lan.rated() ? this::leaveClubGame : this::leaveLobby, sounds::play);
         gameView.showSaveWarning(!pending.isEmpty());
         stage.setTitle(lan.player == Color.WHITE ? "Шахматы · Белые" : "Шахматы · Чёрные");
         window.getChildren().setAll(gameView);

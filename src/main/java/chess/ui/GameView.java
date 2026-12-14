@@ -28,6 +28,7 @@ public final class GameView extends HBox {
     private final Game game;
     private final LanGame lan;
     private final BoardView board;
+    private final Consumer<Move> sound;
     private final CapturedPiecesView white;
     private final CapturedPiecesView black;
     private final Label turnLabel = new Label();
@@ -47,11 +48,12 @@ public final class GameView extends HBox {
     private UUID reportedResult;
 
     public GameView(Game game) {
-        this(game, null, completed -> {}, null, () -> {}, null);
+        this(game, null, completed -> {}, null, () -> {}, null, move -> {});
     }
 
     GameView(Game game, LanGame lan, Consumer<CompletedGame> onCompleted, Runnable showHistory,
-             Runnable retrySave, Runnable networkAction) {
+             Runnable retrySave, Runnable networkAction, Consumer<Move> sound) {
+        this.sound = sound;
         this.game = game;
         this.lan = lan;
         this.onCompleted = onCompleted;
@@ -269,6 +271,7 @@ public final class GameView extends HBox {
         markSelection(null);
         if (newMove) {
             Move last = moves.getLast();
+            sound.accept(last);
             if (getScene() != null) board.animator.play(last, last.to().equals(draggedTo));
             draggedTo = null;
         } else if (lan == null || !lan.connected() || game.finished()) {
