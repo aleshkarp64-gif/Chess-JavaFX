@@ -59,7 +59,7 @@ class GameViewIT {
     }
 
     private static Scene scene(Game game) {
-        Scene scene = new Scene(new GameView(game), 904, 608);
+        Scene scene = new Scene(new GameView(game), 904, 652);
         scene.getStylesheets().add(GameView.class.getResource("/board.css").toExternalForm());
         scene.getRoot().applyCss();
         scene.getRoot().layout();
@@ -558,6 +558,8 @@ class GameViewIT {
             assertTrue(((ListView<?>) castle.lookup("#move-history")).getItems().getFirst().toString().contains("O-O"));
             Scene capture = scene(new Game());
             choose(capture, "e2 e4 a7 a6 e4 e5 d7 d5 e5 d6");
+            assertEquals("+1", text(capture, "white-lead"));
+            assertEquals(1, capture.getRoot().lookupAll("#white-taken .trophy").size());
             assertEquals("d5", capture.lookup("#d5").getAccessibleText());
             assertTrue(capture.lookup("#d6").getAccessibleText().contains("пешка"));
             Game game = game("1r5k/P7/8/8/8/8/8/6K1", Piece.Color.WHITE);
@@ -567,6 +569,8 @@ class GameViewIT {
             Button knight = (Button) promotion.lookup("#promote-KNIGHT");
             assertTrue(knight.getParent().isVisible());
             knight.fire();
+            assertEquals("+3", text(promotion, "white-lead"));
+            assertEquals(1, promotion.getRoot().lookupAll("#white-taken .trophy").size());
             assertTrue(promotion.lookup("#b8").getAccessibleText().contains("конь"));
             assertFalse(knight.getParent().isVisible());
             assertEquals(1, game.moves().size());
@@ -575,6 +579,24 @@ class GameViewIT {
 
     private static boolean marked(Scene scene, String square, String state) {
         return scene.lookup("#" + square).getPseudoClassStates().contains(PseudoClass.getPseudoClass(state));
+    }
+
+    @Test
+    void capturedPiecesAndMaterialReset() throws Exception {
+        onFxThread(() -> {
+            Scene s = scene(new Game());
+            choose(s, "e2 e4 d7 d5 e4 d5");
+            assertEquals("+1", text(s, "white-lead"));
+            choose(s, "d8 d5");
+            assertEquals("", text(s, "white-lead"));
+            assertEquals("", text(s, "black-lead"));
+            assertEquals(2, s.getRoot().lookupAll(".trophy").size());
+            choose(s, "b1 c3");
+            snapshot(s, "balance");
+            press(s, "new-game");
+            press(s, "confirm");
+            assertTrue(s.getRoot().lookupAll(".trophy").isEmpty());
+        });
     }
 
     @Test

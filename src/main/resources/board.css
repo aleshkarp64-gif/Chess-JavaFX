@@ -346,3 +346,27 @@
     -fx-padding: 0;
 }
 
+.stone-white, .stone-black {
+    -fx-stroke: #23342c;
+    -fx-stroke-width: 1.4px;
+    -fx-fill: #fffdf6;
+}
+
+.stone-black {
+    -fx-fill: #23342c;
+}
+
+.player-name, .material-lead {
+    -fx-font-size: 16px;
+    -fx-text-fill: #48594f;
+}
+
+#white-player:active .player-name, #black-player:active .player-name, .material-lead {
+    -fx-font-weight: bold;
+    -fx-text-fill: #174e3d;
+}
+
+.piece.trophy {
+    -fx-font-size: 21px;
+    -fx-stroke-width: 0.65px;
+}

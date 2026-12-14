@@ -59,11 +59,11 @@ public final class ChessApp extends Application {
 
         // На небольших экранах и при крупном масштабе Windows все кнопки остаются видны.
         Rectangle2D area = Screen.getPrimary().getVisualBounds();
-        double scale = Math.min(1, Math.min((area.getWidth() - 32) / 904, (area.getHeight() - 64) / 608));
-        window.setPrefSize(904, 608);
+        double scale = Math.min(1, Math.min((area.getWidth() - 32) / 904, (area.getHeight() - 64) / 652));
+        window.setPrefSize(904, 652);
         window.setScaleX(scale);
         window.setScaleY(scale);
-        Scene scene = new Scene(new StackPane(new Group(window)), 904 * scale, 608 * scale);
+        Scene scene = new Scene(new StackPane(new Group(window)), 904 * scale, 652 * scale);
         scene.getStylesheets().add(Objects.requireNonNull(
                 ChessApp.class.getResource("/board.css"), "Missing board.css").toExternalForm());
 

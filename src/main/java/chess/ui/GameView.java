@@ -4,6 +4,7 @@ import chess.game.Board;
 import chess.game.CompletedGame;
 import chess.game.Game;
 import chess.game.Move;
+import chess.game.MaterialBalance;
 import chess.game.Piece;
 import chess.game.Square;
 import chess.rules.ChessRules;
@@ -27,6 +28,8 @@ public final class GameView extends HBox {
     private final Game game;
     private final LanGame lan;
     private final BoardView board;
+    private final CapturedPiecesView white;
+    private final CapturedPiecesView black;
     private final Label turnLabel = new Label();
     private final Label feedback = new Label();
     private final Label networkStatus = new Label();
@@ -96,8 +99,13 @@ public final class GameView extends HBox {
 
         setAlignment(Pos.CENTER);
         setSpacing(12);
-        board = new BoardView(game, lan != null && lan.player == Piece.Color.BLACK, this::selectOrMove);
-        getChildren().addAll(board, createSidePanel());
+        boolean flipped = lan != null && lan.player == Piece.Color.BLACK;
+        board = new BoardView(game, flipped, this::selectOrMove);
+        white = new CapturedPiecesView(Piece.Color.WHITE, lan == null ? "Белые" : lan.playerName(Piece.Color.WHITE));
+        black = new CapturedPiecesView(Piece.Color.BLACK, lan == null ? "Чёрные" : lan.playerName(Piece.Color.BLACK));
+        VBox table = new VBox(flipped ? white : black, board, flipped ? black : white);
+        table.setAlignment(Pos.CENTER);
+        getChildren().addAll(table, createSidePanel());
         refresh();
     }
 
@@ -221,6 +229,9 @@ public final class GameView extends HBox {
         promotion.setVisible(false);
         actions.setVisible(true);
         promotionTarget = null;
+        int difference = MaterialBalance.difference(game.board());
+        white.refresh(moves, difference, !game.finished() && game.turn() == Piece.Color.WHITE);
+        black.refresh(moves, difference, !game.finished() && game.turn() == Piece.Color.BLACK);
         board.refresh(moves.isEmpty() ? null : moves.getLast());
         markSelection(null);
         feedback.setText(moves.isEmpty() ? "Выбери фигуру и клетку назначения."

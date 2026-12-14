@@ -37,8 +37,8 @@ final class BoardView extends GridPane {
         this.game = game;
         this.choose = choose;
         setAlignment(Pos.CENTER);
-        // Отступ справа и сверху уравновешивает подписи слева и снизу.
-        setPadding(new Insets(COORDINATE_SIZE, COORDINATE_SIZE, 0, 0));
+        // Правый отступ уравновешивает подписи рядов слева.
+        setPadding(new Insets(0, COORDINATE_SIZE, 0, 0));
 
         for (int row = 0; row < Board.SIZE; row++) {
             int rank = flipped ? row + 1 : Board.SIZE - row;
@@ -142,7 +142,7 @@ final class BoardView extends GridPane {
         }
     }
 
-    private static Text pieceSymbol(Piece piece) {
+    static Text pieceSymbol(Piece piece) {
         // Один силуэт для обоих цветов. Заливку и контур задаёт CSS.
         String symbol = switch (piece.type()) {
             case KING -> "♚";

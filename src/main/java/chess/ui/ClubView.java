@@ -170,7 +170,7 @@ final class ClubView extends VBox {
             case "FOUND" -> showFound(fields);
             case "START" -> {
                 game = new LanGame(UUID.fromString(fields[1]), Color.valueOf(fields[2]),
-                        fields[3] + " · " + fields[4], client::send);
+                        nick, fields[3], fields[4], client::send);
                 start.accept(game);
             }
             case "PLAY" -> {

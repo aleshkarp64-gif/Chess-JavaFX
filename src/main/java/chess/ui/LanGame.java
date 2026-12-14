@@ -22,6 +22,8 @@ final class LanGame {
     private final LanLink link;
     private final Consumer<String> club;
     private final String opponent;
+    private final String nick;
+    private final String rating;
     private UUID id;
     private Instant actionTime;
     private boolean connected = true;
@@ -35,14 +37,23 @@ final class LanGame {
         player = host ? Color.WHITE : Color.BLACK;
         club = null;
         opponent = null;
+        nick = null;
+        rating = null;
     }
 
-    LanGame(UUID id, Color player, String opponent, Consumer<String> club) {
+    LanGame(UUID id, Color player, String nick, String opponent, String rating, Consumer<String> club) {
         this.id = id;
         this.player = player;
         this.opponent = opponent;
+        this.nick = nick;
+        this.rating = rating;
         this.club = club;
         link = null;
+    }
+
+    String playerName(Color side) {
+        if (rated()) return side == player ? nick : opponent;
+        return side == Color.WHITE ? "Белые" : "Чёрные";
     }
 
     boolean rated() { return club != null; }
@@ -55,7 +66,7 @@ final class LanGame {
         if (score != null) return score;
         if (!connected) return interruption;
         String side = player == Color.WHITE ? "Ты за белых" : "Ты за чёрных";
-        return rated() ? side + " · На рейтинг\nСоперник — " + opponent : "Сетевая партия · " + side;
+        return rated() ? side + " · На рейтинг\nСоперник — " + opponent + " · " + rating : "Сетевая партия · " + side;
     }
 
     Game.MoveResult move(Square from, Square to, Type promotion) {
