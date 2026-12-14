@@ -7,24 +7,16 @@ import chess.game.Move;
 import chess.game.Piece;
 import chess.game.Square;
 import chess.rules.ChessRules;
-import javafx.css.PseudoClass;
-import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.AccessibleRole;
 import javafx.scene.control.Button;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
-import javafx.scene.input.KeyCode;
-import javafx.scene.input.MouseButton;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
-import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.scene.text.Text;
-import javafx.scene.text.TextBoundsType;
 
 import java.util.List;
 import java.util.UUID;
@@ -32,15 +24,9 @@ import java.util.function.Consumer;
 
 /** Показывает доску и ход партии, передаёт выбранные клетки в Game. */
 public final class GameView extends HBox {
-    private static final int CELL_SIZE = 64;
-    private static final int COORDINATE_SIZE = 28;
-    private static final PseudoClass SELECTED = PseudoClass.getPseudoClass("selected");
-    private static final PseudoClass LEGAL = PseudoClass.getPseudoClass("legal");
-    private static final PseudoClass CHECK = PseudoClass.getPseudoClass("check");
-
     private final Game game;
     private final LanGame lan;
-    private final StackPane[][] squares = new StackPane[Board.SIZE][Board.SIZE];
+    private final BoardView board;
     private final Label turnLabel = new Label();
     private final Label feedback = new Label();
     private final Label networkStatus = new Label();
@@ -110,7 +96,8 @@ public final class GameView extends HBox {
 
         setAlignment(Pos.CENTER);
         setSpacing(12);
-        getChildren().addAll(createBoard(), createSidePanel());
+        board = new BoardView(game, lan != null && lan.player == Piece.Color.BLACK, this::selectOrMove);
+        getChildren().addAll(board, createSidePanel());
         refresh();
     }
 
@@ -120,56 +107,6 @@ public final class GameView extends HBox {
 
     void focusHistoryButton() {
         openHistory.requestFocus();
-    }
-
-    private GridPane createBoard() {
-        GridPane board = new GridPane();
-        board.setAlignment(Pos.CENTER);
-        // Отступ справа и сверху уравновешивает подписи слева и снизу.
-        board.setPadding(new Insets(COORDINATE_SIZE, COORDINATE_SIZE, 0, 0));
-
-        boolean flipped = lan != null && lan.player == Piece.Color.BLACK;
-        for (int row = 0; row < Board.SIZE; row++) {
-            int rank = flipped ? row + 1 : Board.SIZE - row;
-            board.add(coordinateLabel(Integer.toString(rank), COORDINATE_SIZE, CELL_SIZE), 0, row);
-
-            for (int column = 0; column < Board.SIZE; column++) {
-                // Верхняя левая клетка a8 светлая. Цвет чередуется по строкам и столбцам.
-                boolean light = (row + column) % 2 == 0;
-                Square address = new Square(flipped ? Board.SIZE - 1 - column : column, rank - 1);
-                StackPane square = createSquare(address, light);
-                squares[address.row()][address.column()] = square;
-                board.add(square, column + 1, row);
-            }
-        }
-
-        for (int column = 0; column < Board.SIZE; column++) {
-            String file = String.valueOf(Board.FILES.charAt(flipped ? Board.SIZE - 1 - column : column));
-            board.add(coordinateLabel(file, CELL_SIZE, COORDINATE_SIZE), column + 1, Board.SIZE);
-        }
-        return board;
-    }
-
-    private StackPane createSquare(Square address, boolean light) {
-        StackPane square = new StackPane();
-        square.setPrefSize(CELL_SIZE, CELL_SIZE);
-        square.setId(address.toString());
-        square.getStyleClass().addAll("square", light ? "square-light" : "square-dark");
-        square.setAccessibleRole(AccessibleRole.BUTTON);
-        square.setFocusTraversable(true);
-        square.setOnMouseClicked(event -> {
-            if (event.getButton() == MouseButton.PRIMARY) {
-                square.requestFocus();
-                selectOrMove(address);
-            }
-        });
-        square.setOnKeyPressed(event -> {
-            if (event.getCode() == KeyCode.ENTER || event.getCode() == KeyCode.SPACE) {
-                selectOrMove(address);
-                event.consume();
-            }
-        });
-        return square;
     }
 
     private VBox createSidePanel() {
@@ -215,10 +152,10 @@ public final class GameView extends HBox {
 
         VBox panel = new VBox(8, networkStatus, turnLabel, feedback, saveWarning, title, history,
                 promotion, actions, openHistory, networkButton);
-        panel.setPrefSize(260, Board.SIZE * CELL_SIZE);
+        panel.setPrefSize(260, Board.SIZE * BoardView.CELL_SIZE);
         panel.setMinWidth(260);
         panel.setMaxWidth(260);
-        panel.setMaxHeight(Board.SIZE * CELL_SIZE);
+        panel.setMaxHeight(Board.SIZE * BoardView.CELL_SIZE);
         return panel;
     }
 
@@ -275,19 +212,8 @@ public final class GameView extends HBox {
     }
 
     private void markSelection(Square address) {
-        for (Square square : Square.ALL) {
-            squares[square.row()][square.column()].pseudoClassStateChanged(LEGAL, false);
-        }
-        if (selected != null) {
-            squares[selected.row()][selected.column()].pseudoClassStateChanged(SELECTED, false);
-        }
+        board.markSelection(selected, address);
         selected = address;
-        if (selected != null) {
-            squares[selected.row()][selected.column()].pseudoClassStateChanged(SELECTED, true);
-            for (Square to : game.destinations(selected)) {
-                squares[to.row()][to.column()].pseudoClassStateChanged(LEGAL, true);
-            }
-        }
     }
 
     private void refresh() {
@@ -295,9 +221,7 @@ public final class GameView extends HBox {
         promotion.setVisible(false);
         actions.setVisible(true);
         promotionTarget = null;
-        for (Square address : Square.ALL) {
-            drawPiece(address);
-        }
+        board.refresh();
         markSelection(null);
         feedback.setText(moves.isEmpty() ? "Выбери фигуру и клетку назначения."
                 : game.inCheck() ? "Защити своего короля." : "Выбери фигуру для хода.");
@@ -359,12 +283,6 @@ public final class GameView extends HBox {
     }
 
     private void showTurn() {
-        for (Square address : Square.ALL) {
-            Piece piece = game.board().pieceAt(address);
-            boolean checkedKing = game.inCheck() && piece != null
-                    && piece.type() == Piece.Type.KING && piece.color() == game.turn();
-            squares[address.row()][address.column()].pseudoClassStateChanged(CHECK, checkedKing);
-        }
         if (game.finished()) {
             turnLabel.setText(resultLabel(game.winner()));
             feedback.setText(switch (game.reason()) {
@@ -387,52 +305,5 @@ public final class GameView extends HBox {
 
     static String resultLabel(Piece.Color winner) {
         return winner == null ? "Ничья" : winner == Piece.Color.WHITE ? "Победа белых" : "Победа чёрных";
-    }
-
-    private void drawPiece(Square address) {
-        StackPane square = squares[address.row()][address.column()];
-        Piece piece = game.board().pieceAt(address.column(), address.row());
-        square.getChildren().clear();
-        square.setAccessibleText(address.toString());
-        if (piece != null) {
-            square.getChildren().add(pieceSymbol(piece));
-            String side = piece.color() == Piece.Color.WHITE ? "белые" : "чёрные";
-            String name = switch (piece.type()) {
-                case KING -> "король";
-                case QUEEN -> "ферзь";
-                case ROOK -> "ладья";
-                case BISHOP -> "слон";
-                case KNIGHT -> "конь";
-                case PAWN -> "пешка";
-            };
-            square.setAccessibleText(address + ", " + side + ", " + name);
-        }
-    }
-
-    private static Text pieceSymbol(Piece piece) {
-        // Один силуэт для обоих цветов. Заливку и контур задаёт CSS.
-        String symbol = switch (piece.type()) {
-            case KING -> "♚";
-            case QUEEN -> "♛";
-            case ROOK -> "♜";
-            case BISHOP -> "♝";
-            case KNIGHT -> "♞";
-            case PAWN -> "♟";
-        };
-
-        Text glyph = new Text(symbol);
-        glyph.setBoundsType(TextBoundsType.VISUAL);
-        glyph.setMouseTransparent(true);
-        glyph.getStyleClass().addAll("piece",
-                piece.color() == Piece.Color.WHITE ? "piece-white" : "piece-black");
-        return glyph;
-    }
-
-    private static Label coordinateLabel(String value, int width, int height) {
-        Label label = new Label(value);
-        label.setAlignment(Pos.CENTER);
-        label.setPrefSize(width, height);
-        label.getStyleClass().add("coordinate");
-        return label;
     }
 }
