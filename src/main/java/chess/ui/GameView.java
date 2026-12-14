@@ -29,6 +29,7 @@ public final class GameView extends HBox {
     private final LanGame lan;
     private final BoardView board;
     private final Consumer<Move> sound;
+    private final GameSettings settings;
     private final CapturedPiecesView white;
     private final CapturedPiecesView black;
     private final Label turnLabel = new Label();
@@ -48,11 +49,12 @@ public final class GameView extends HBox {
     private UUID reportedResult;
 
     public GameView(Game game) {
-        this(game, null, completed -> {}, null, () -> {}, null, move -> {});
+        this(game, null, completed -> {}, null, () -> {}, null, move -> {}, new GameSettings());
     }
 
     GameView(Game game, LanGame lan, Consumer<CompletedGame> onCompleted, Runnable showHistory,
-             Runnable retrySave, Runnable networkAction, Consumer<Move> sound) {
+             Runnable retrySave, Runnable networkAction, Consumer<Move> sound, GameSettings settings) {
+        this.settings = settings;
         this.sound = sound;
         this.game = game;
         this.lan = lan;
@@ -107,6 +109,8 @@ public final class GameView extends HBox {
         board = new BoardView(game, flipped, this);
         white = new CapturedPiecesView(Piece.Color.WHITE, lan == null ? "Белые" : lan.playerName(Piece.Color.WHITE));
         black = new CapturedPiecesView(Piece.Color.BLACK, lan == null ? "Чёрные" : lan.playerName(Piece.Color.BLACK));
+        white.showCaptures(settings.captures);
+        black.showCaptures(settings.captures);
         VBox table = new VBox(flipped ? white : black, board, flipped ? black : white);
         table.setAlignment(Pos.CENTER);
         getChildren().addAll(table, createSidePanel());
@@ -183,6 +187,10 @@ public final class GameView extends HBox {
         markSelection(origin);
         feedback.setText("Отпусти фигуру на нужной клетке.");
         return true;
+    }
+
+    boolean animateMoves() {
+        return settings.animation.get();
     }
 
     boolean drop(Square origin, Square end) {
@@ -271,13 +279,15 @@ public final class GameView extends HBox {
         markSelection(null);
         if (newMove) {
             Move last = moves.getLast();
-            sound.accept(last);
-            if (getScene() != null) board.animator.play(last, last.to().equals(draggedTo));
+            if (settings.sound.get()) sound.accept(last);
+            if (animateMoves() && getScene() != null) {
+                board.animator.play(last, last.to().equals(draggedTo));
+            }
             draggedTo = null;
         } else if (lan == null || !lan.connected() || game.finished()) {
             draggedTo = null;
         }
-        feedback.setText(moves.isEmpty() ? "Выбери фигуру и клетку назначения."
+        feedback.setText(moves.isEmpty() ? "Перетащи фигуру или выбери две клетки по очереди."
                 : game.inCheck() ? "Защити своего короля." : "Выбери фигуру для хода.");
         showTurn();
         showNetworkStatus();

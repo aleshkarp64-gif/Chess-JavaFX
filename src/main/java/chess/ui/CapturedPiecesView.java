@@ -42,6 +42,11 @@ final class CapturedPiecesView extends HBox {
         getChildren().addAll(stone, player, taken, lead);
     }
 
+    void showCaptures(javafx.beans.property.BooleanProperty show) {
+        taken.visibleProperty().bind(show);
+        lead.visibleProperty().bind(show.and(lead.textProperty().isNotEmpty()));
+    }
+
     void refresh(List<Move> moves, int difference, boolean active) {
         pseudoClassStateChanged(PseudoClass.getPseudoClass("active"), active);
         taken.getChildren().clear();
@@ -50,11 +55,13 @@ final class CapturedPiecesView extends HBox {
         for (Piece piece : captures) {
             var symbol = BoardView.pieceSymbol(piece);
             symbol.getStyleClass().add("trophy");
+            symbol.setAccessibleText(BoardView.pieceName(piece));
             taken.getChildren().add(symbol);
         }
-        taken.setAccessibleText("Взято фигур — " + captures.size());
+        String names = String.join(", ", captures.stream().map(BoardView::pieceName).toList());
+        taken.setAccessibleText(captures.isEmpty() ? "Взятых фигур нет" : "Взяты " + names);
         int balance = side == Piece.Color.WHITE ? difference : -difference;
+        lead.setAccessibleText("Перевес по материалу " + balance);
         lead.setText(balance > 0 ? "+" + balance : "");
-        lead.setVisible(balance > 0);
     }
 }

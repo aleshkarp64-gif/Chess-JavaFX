@@ -2,6 +2,13 @@
     -fx-background-color: #f5f1e8;
     -board-dark: #567a67;
     -board-light: #e9dcbf;
+    -last-light: #f8df87;
+    -last-dark: #d9b854;
+}
+
+.board-window:no-last {
+    -last-light: -board-light;
+    -last-dark: -board-dark;
 }
 
 .board-window:blue {
@@ -50,6 +57,11 @@
     -fx-padding: 6px 0;
 }
 
+.menu-panel .check-box {
+    -fx-padding: 6px 4px;
+    -fx-cursor: hand;
+}
+
 .square-light {
     -fx-background-color: -board-light;
 }
@@ -65,11 +77,11 @@
 }
 
 .square-light:last-move {
-    -fx-background-color: #f8df87;
+    -fx-background-color: -last-light;
 }
 
 .square-dark:last-move {
-    -fx-background-color: #d9b854;
+    -fx-background-color: -last-dark;
 }
 
 .square:check {
@@ -375,4 +387,32 @@
     -fx-border-color: #fffdf6, #285843;
     -fx-border-width: 2px, 2px;
     -fx-border-insets: 0, 2px;
+}
+
+.menu-panel .check-box .box {
+    -fx-background-color: #fffdf6;
+    -fx-border-color: #738879;
+    -fx-border-radius: 4px;
+    -fx-background-radius: 4px;
+}
+
+.menu-panel .check-box:hover .box {
+    -fx-border-color: #174e3d;
+}
+
+.menu-panel .check-box:selected .box {
+    -fx-background-color: #285843;
+    -fx-border-color: #285843;
+}
+
+.menu-panel .check-box:selected .mark {
+    -fx-background-color: white;
+}
+
+.menu-panel .check-box:focus-visible .box {
+    -fx-effect: dropshadow(gaussian, #b4781f, 4px, 0.7, 0, 0);
+}
+
+.square:focus-visible {
+    -fx-effect: innershadow(gaussian, #23342c, 7px, 0.8, 0, 0);
 }

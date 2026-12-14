@@ -339,6 +339,11 @@ class GameViewIT {
                 press(scene, "open-settings");
                 ((javafx.scene.control.CheckBox) scene.lookup("#blue-board")).fire();
                 ((javafx.scene.control.CheckBox) scene.lookup("#move-hints")).fire();
+                for (String id : java.util.List.of("last-move", "move-animation", "move-sound", "show-captures")) {
+                    var box = (javafx.scene.control.CheckBox) scene.lookup("#" + id);
+                    if (!id.equals("move-animation")) assertTrue(box.isSelected());
+                    if (box.isSelected()) box.fire();
+                }
                 snapshot(scene, "settings");
                 press(scene, "settings-back");
                 press(scene, "open-history");
@@ -346,6 +351,11 @@ class GameViewIT {
                 press(scene, "open-local");
                 assertEquals(1, moveCount(scene));
                 assertTrue(scene.lookup("#e4").getAccessibleText().contains("пешка"));
+                assertFalse(scene.lookup("#white-taken").isVisible());
+                choose(scene, "d7 d5 e4 d5");
+                assertFalse(scene.lookup("#white-lead").isVisible());
+                assertEquals(0, scene.lookup("#d5 .piece").getTranslateY());
+                snapshot(scene, "blue");
                 press(scene, "new-game");
                 press(scene, "confirm");
                 assertEquals(0, moveCount(scene));
@@ -358,6 +368,9 @@ class GameViewIT {
             Stage reopened = openApp(path);
             try {
                 press(reopened.getScene(), "open-settings");
+                for (String id : java.util.List.of("last-move", "move-animation", "move-sound", "show-captures")) {
+                    assertFalse(((javafx.scene.control.CheckBox) reopened.getScene().lookup("#" + id)).isSelected());
+                }
                 assertTrue(((javafx.scene.control.CheckBox) reopened.getScene().lookup("#blue-board")).isSelected());
                 assertFalse(((javafx.scene.control.CheckBox) reopened.getScene().lookup("#move-hints")).isSelected());
             } finally {
@@ -593,6 +606,41 @@ class GameViewIT {
                     1, false, false, false, false, type != MouseEvent.MOUSE_RELEASED,
                     false, false, false, false, false, null));
         }
+    }
+
+    @Test
+    void oldSettingsAndScaledBoardKeepMouseAndKeyboardWorking() throws Exception {
+        Path old = folder.resolve("settings.properties");
+        Files.writeString(old, "blue=false\nhints=false\n");
+        onFxThread(() -> {
+            Stage stage = openApp(folder.resolve("profile.sqlite"));
+            try {
+                Scene s = stage.getScene();
+                press(s, "open-settings");
+                assertFalse(((javafx.scene.control.CheckBox) s.lookup("#move-hints")).isSelected());
+                assertTrue(((javafx.scene.control.CheckBox) s.lookup("#last-move")).isSelected());
+                ((javafx.scene.control.CheckBox) s.lookup("#move-hints")).fire();
+                snapshot(s, "controls");
+                press(s, "settings-back");
+                press(s, "open-local");
+                var root = s.lookup(".board-window");
+                double scale = root.getScaleX();
+                root.setScaleX(0.8);
+                root.setScaleY(0.8);
+                drag(s, "e2", "e4");
+                drag(s, "d7", "d5");
+                drag(s, "e4", "d5");
+                assertEquals("+1", text(s, "white-lead"));
+                assertEquals(3, moveCount(s));
+                root.setScaleX(scale);
+                root.setScaleY(scale);
+                choose(s, "d8");
+                s.getRoot().layout();
+                snapshot(s, "preview");
+            } finally {
+                stage.close();
+            }
+        });
     }
 
     @Test

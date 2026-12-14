@@ -56,7 +56,9 @@ final class PieceDragHandler {
             double y = dragged ? moving.getTranslateY() : 0;
             cancel();
             if (dragged) {
-                if (!view.drop(address, end)) board.animator.returnPiece(address, x, y);
+                if (!view.drop(address, end) && view.animateMoves()) {
+                    board.animator.returnPiece(address, x, y);
+                }
             } else if (address.equals(end)) {
                 view.selectOrMove(address);
             }

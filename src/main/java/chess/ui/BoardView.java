@@ -68,18 +68,15 @@ final class BoardView extends GridPane {
         return square;
     }
 
-    void markSelection(Square selected, Square address) {
+    void markSelection(Square previous, Square selected) {
         for (Square square : Square.ALL) {
             StackPane cell = cell(square);
             cell.pseudoClassStateChanged(LEGAL, false);
             cell.getChildren().removeIf(Circle.class::isInstance);
         }
+        if (previous != null) cell(previous).pseudoClassStateChanged(SELECTED, false);
         if (selected != null) {
-            squares[selected.row()][selected.column()].pseudoClassStateChanged(SELECTED, false);
-        }
-        selected = address;
-        if (selected != null) {
-            squares[selected.row()][selected.column()].pseudoClassStateChanged(SELECTED, true);
+            cell(selected).pseudoClassStateChanged(SELECTED, true);
             for (Square to : game.destinations(selected)) {
                 boolean capture = game.board().pieceAt(to) != null
                         || (game.board().pieceAt(selected).type() == Piece.Type.PAWN && selected.column() != to.column());
@@ -118,16 +115,19 @@ final class BoardView extends GridPane {
         if (piece != null) {
             square.getChildren().add(pieceSymbol(piece));
             String side = piece.color() == Piece.Color.WHITE ? "белые" : "чёрные";
-            String name = switch (piece.type()) {
-                case KING -> "король";
-                case QUEEN -> "ферзь";
-                case ROOK -> "ладья";
-                case BISHOP -> "слон";
-                case KNIGHT -> "конь";
-                case PAWN -> "пешка";
-            };
-            square.setAccessibleText(address + ", " + side + ", " + name);
+            square.setAccessibleText(address + ", " + side + ", " + pieceName(piece));
         }
+    }
+
+    static String pieceName(Piece piece) {
+        return switch (piece.type()) {
+            case KING -> "король";
+            case QUEEN -> "ферзь";
+            case ROOK -> "ладья";
+            case BISHOP -> "слон";
+            case KNIGHT -> "конь";
+            case PAWN -> "пешка";
+        };
     }
 
     static Text pieceSymbol(Piece piece) {

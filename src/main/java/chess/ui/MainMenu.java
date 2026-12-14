@@ -12,9 +12,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Properties;
 
 /** Стартовый экран. Настройки меняют оформление всех досок в этом окне. */
 final class MainMenu extends HBox {
@@ -22,6 +20,11 @@ final class MainMenu extends HBox {
     private final VBox choices = new VBox(10);
     private final CheckBox blue = new CheckBox("Синяя доска");
     private final CheckBox hints = new CheckBox("Подсвечивать доступные ходы");
+    private final CheckBox last = new CheckBox("Подсвечивать последний ход");
+    private final CheckBox animation = new CheckBox("Анимация фигур");
+    private final CheckBox sound = new CheckBox("Звуки ходов и взятий");
+    private final CheckBox captures = new CheckBox("Взятые фигуры и перевес");
+    final GameSettings options = new GameSettings();
     private final Label warning = new Label();
     private final Button club;
     private final Button local;
@@ -50,24 +53,29 @@ final class MainMenu extends HBox {
         choices.getChildren().addAll(local, action("open-network", "Игра по сети", network), club,
                 new Separator(), action("open-history", "История партий", history),
                 action("open-settings", "Настройки", this::options), action("exit-game", "Выход", exit));
-        blue.setId("blue-board");
-        hints.setId("move-hints");
         warning.setWrapText(true);
         warning.getStyleClass().add("save-warning-text");
-        var values = new Properties();
-        if (Files.isRegularFile(settings)) {
-            try (var file = Files.newInputStream(settings)) {
-                values.load(file);
-            } catch (IOException | IllegalArgumentException failed) {
-                warning.setText("Не удалось прочитать настройки.");
-            }
+        warning.managedProperty().bind(warning.textProperty().isNotEmpty());
+        options.animation.set(!javafx.application.Platform.getPreferences().isReducedMotion());
+        try {
+            options.load(settings);
+        } catch (IOException | IllegalArgumentException failed) {
+            warning.setText("Не удалось прочитать настройки.");
         }
-        blue.setSelected(Boolean.parseBoolean(values.getProperty("blue", "false")));
-        hints.setSelected(Boolean.parseBoolean(values.getProperty("hints", "true")));
+        option(blue, "blue-board", options.blue);
+        option(hints, "move-hints", options.hints);
+        option(last, "last-move", options.lastMove);
+        option(animation, "move-animation", options.animation);
+        option(sound, "move-sound", options.sound);
+        option(captures, "show-captures", options.captures);
         apply();
-        blue.setOnAction(e -> save());
-        hints.setOnAction(e -> save());
         showChoices();
+    }
+
+    private void option(CheckBox check, String id, javafx.beans.property.BooleanProperty value) {
+        check.setId(id);
+        check.selectedProperty().bindBidirectional(value);
+        check.setOnAction(e -> save());
     }
 
     private GridPane illustration() {
@@ -102,27 +110,22 @@ final class MainMenu extends HBox {
     }
 
     private void options() {
-        panel.getChildren().setAll(label("Настройки", "archive-title"), blue, hints,
-                label("Изменения сохраняются автоматически и действуют во всех режимах игры.", "move-feedback"),
+        panel.getChildren().setAll(label("Настройки", "archive-title"), new VBox(2, blue, hints, last, animation, sound, captures),
+                label("Настройки сохраняются для всех режимов.", "move-feedback"),
                 warning, action("settings-back", "В главное меню", this::showChoices));
         blue.requestFocus();
     }
 
     private void apply() {
         window.pseudoClassStateChanged(PseudoClass.getPseudoClass("blue"), blue.isSelected());
+        window.pseudoClassStateChanged(PseudoClass.getPseudoClass("no-last"), !last.isSelected());
         window.pseudoClassStateChanged(PseudoClass.getPseudoClass("no-hints"), !hints.isSelected());
     }
 
     private void save() {
         apply();
-        var values = new Properties();
-        values.setProperty("blue", Boolean.toString(blue.isSelected()));
-        values.setProperty("hints", Boolean.toString(hints.isSelected()));
         try {
-            Files.createDirectories(settings.getParent());
-            try (var file = Files.newOutputStream(settings)) {
-                values.store(file, "Chess");
-            }
+            options.save(settings);
             warning.setText("");
         } catch (IOException failure) {
             warning.setText("Не удалось сохранить настройки. Они действуют до закрытия окна.");
