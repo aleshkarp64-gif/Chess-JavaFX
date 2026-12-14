@@ -644,6 +644,35 @@ class GameViewIT {
     }
 
     @Test
+    void clubWaitsForConfirmationAndDoesNotReplayEffects() throws Exception {
+        onFxThread(() -> {
+            var rated = new chess.ui.RatedBoard();
+            var s = new Scene(rated.view, 904, 652);
+            drag(s, "e2", "e4");
+            assertEquals(java.util.List.of("PLAY MOVE e2 e4 -"), rated.requests);
+            assertTrue(rated.sounds.isEmpty());
+            assertEquals(0, moveCount(s));
+            assertFalse(marked(s, "e4", "last-move"));
+            rated.confirm("WHITE MOVE e2 e4 -");
+            assertTrue(marked(s, "e4", "last-move"));
+            assertEquals(0, s.lookup("#e4 .piece").getTranslateY());
+            rated.refresh();
+            assertEquals(1, rated.sounds.size());
+            rated.confirm("BLACK MOVE d7 d5 -");
+            assertEquals(2, rated.sounds.size());
+            choose(s, "e4 d5");
+            assertEquals(2, rated.sounds.size());
+            rated.confirm("WHITE MOVE e4 d5 -");
+            assertEquals(3, rated.sounds.size());
+            assertNotNull(rated.sounds.getLast().captured());
+            rated.mute();
+            rated.confirm("BLACK MOVE d8 d5 -");
+            assertEquals(3, rated.sounds.size());
+            assertEquals(4, moveCount(s));
+        });
+    }
+
+    @Test
     void animateOnceAndStopOnRestart() throws Exception {
         onFxThread(() -> {
             Scene s = scene(new Game());
