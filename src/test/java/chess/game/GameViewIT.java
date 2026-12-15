@@ -1140,7 +1140,7 @@ class GameViewIT {
     @Test
     void clockWarnsOncePausesExactlyAndFlagsWithoutInput() throws Exception {
         onFxThread(() -> {
-            var board = new chess.ui.ClockBoard(new TimeControl(12_000, 0), Piece.Color.WHITE);
+            var board = new chess.ui.ClockBoard(new TimeControl(12_000, 5_000), Piece.Color.WHITE);
             Scene s = board.scene();
             board.begin();
             assertEquals("00:12", text(s, "white-clock-text"));
@@ -1156,31 +1156,39 @@ class GameViewIT {
             board.refresh();
             assertEquals(1, board.warnings, "один сигнал на игрока");
             choose(s, "e2 e4");
+            assertEquals("00:15", text(s, "white-clock-text"), "9,4 + 5 = 14,4 с, округление вверх");
+            assertFalse(s.lookup("#white-clock").getPseudoClassStates().contains(PseudoClass.getPseudoClass("low")));
             board.ms(2_100);
             board.refresh();
             assertEquals("00:09,9", text(s, "black-clock-text"));
             assertEquals(2, board.warnings);
             snapshot(s, "low-time");
+            choose(s, "e7 e5");
+            board.ms(4_500);
+            board.refresh();
+            assertEquals("00:09,9", text(s, "white-clock-text"));
+            assertEquals(2, board.warnings, "повторный переход к 10 секундам после прибавки не звучит");
+            choose(s, "g1 f3");
             assertEquals(width, s.lookup("#white-clock").getLayoutBounds().getWidth(), 0.01);
             assertEquals(square, s.lookup("#e2").localToScene(0, 0).getX(), 0.01, "цифры не двигают доску");
             board.pause();
             board.ms(60_000);
             board.refresh();
-            assertEquals("00:09,9", text(s, "black-clock-text"));
+            assertEquals("00:15", text(s, "black-clock-text"), "на паузе остаток 14,9 с не меняется");
             press(s, "resume");
             assertEquals(2, board.warnings, "пауза не повторяет сигнал");
-            var cell = s.lookup("#e7");
+            var cell = s.lookup("#d7");
             var from = cell.localToScene(32, 32);
-            var to = s.lookup("#e5").localToScene(32, 32);
+            var to = s.lookup("#d5").localToScene(32, 32);
             for (var type : java.util.List.of(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_DRAGGED)) {
                 var point = type == MouseEvent.MOUSE_PRESSED ? from : to;
                 cell.fireEvent(new MouseEvent(type, point.getX(), point.getY(), 0, 0, MouseButton.PRIMARY, 1,
                         false, false, false, false, true, false, false, false, false, false, null));
             }
-            assertNotEquals(0, s.lookup("#e7 .piece").getTranslateY(), "фигура в руке");
-            board.ms(9_900);
+            assertNotEquals(0, s.lookup("#d7 .piece").getTranslateY(), "фигура в руке");
+            board.ms(14_900);
             board.refresh();
-            assertEquals(0, s.lookup("#e7 .piece").getTranslateY(), "при итоге перенос отменён");
+            assertEquals(0, s.lookup("#d7 .piece").getTranslateY(), "при итоге перенос отменён");
             assertEquals("Победа белых", text(s, "turn-label"));
             assertTrue(text(s, "move-feedback").contains("У чёрных закончилось время"));
             assertEquals("00:00,0", text(s, "black-clock-text"));
