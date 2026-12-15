@@ -4,6 +4,7 @@ import chess.game.EndReason;
 import chess.game.Game;
 import chess.game.Move;
 import chess.game.Piece;
+import chess.net.Match;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
@@ -14,20 +15,29 @@ import javafx.scene.layout.VBox;
 
 import java.util.List;
 
-/** Кнопки партии, включая ответ на предложение ничьей в сетевой игре. */
+/**
+ * Кнопки партии. За одним ПК команды идут прямо к судье Match с моментом нажатия.
+ * В сетевой игре — через LanGame, а судья подтверждает их у ведущего.
+ */
 final class GameActions extends VBox {
+    private final Match match;
     private final Game game;
     private final LanGame lan;
     private final Runnable refresh;
+    private final Runnable newGame;
+    private final Runnable rematch;
     private boolean confirming;
     private boolean standardOptions;
     private Button offer;
 
-    GameActions(Game game, LanGame lan, Runnable refresh) {
+    GameActions(Match match, LanGame lan, Runnable refresh, Runnable newGame, Runnable rematch) {
         super(7);
-        this.game = game;
+        this.match = match;
+        this.game = match.game;
         this.lan = lan;
         this.refresh = refresh;
+        this.newGame = newGame;
+        this.rematch = rematch;
         managedProperty().bind(visibleProperty());
         getStyleClass().add("game-actions");
     }
@@ -36,10 +46,15 @@ final class GameActions extends VBox {
         return confirming;
     }
 
+    private long now() {
+        return match.time().nanos();
+    }
+
     void showOptions() {
         // В обычной локальной игре кнопки и их обработчики не меняются при каждом ходе.
         List<Move> claims = game.claimMoves();
-        boolean standard = lan == null && !game.finished() && game.availableClaim() == null && claims.isEmpty();
+        boolean standard = lan == null && !game.finished() && !match.paused()
+                && game.availableClaim() == null && claims.isEmpty();
         if (standard && standardOptions && !confirming) {
             offer.setDisable(!game.canAgreeDraw());
             if (!offer.isDisabled()) offer.setTooltip(null);
@@ -48,12 +63,11 @@ final class GameActions extends VBox {
         standardOptions = standard;
         confirming = false;
         getChildren().clear();
-        if (lan != null && lan.canAnswer()) {
-            Button accept = button("accept-draw", "Принять", () -> answerDraw(true));
-            accept.getStyleClass().add("primary");
-            getChildren().add(new HBox(7, accept, button("decline-draw", "Отклонить", () -> answerDraw(false))));
+        if (lan != null) {
+            networkOptions(claims);
+            return;
         }
-        if (!game.finished() && (lan == null || lan.canPlay())) {
+        if (!game.finished() && !match.paused()) {
             if (game.availableClaim() != null || !claims.isEmpty()) {
                 Button claim = button("claim", "Заявить ничью", () -> chooseClaim(claims));
                 claim.getStyleClass().add("primary");
@@ -66,32 +80,73 @@ final class GameActions extends VBox {
             }
             Button resign = button("resign", "Сдаться", () -> confirm(
                     game.turn() == Piece.Color.WHITE ? "Белые сдаются?" : "Чёрные сдаются?",
-                    "Сдаться", lan == null ? game::resign : lan::resign));
+                    "Сдаться", () -> match.resign(game.turn(), now())));
             getChildren().add(new HBox(7, offer, resign));
         }
-        if (lan != null) {
-            if (lan.canRestart()) {
-                Button restart = button("new-game", "Новая партия", () -> {
-                    lan.restart();
-                    refresh.run();
-                });
-                restart.getStyleClass().add("primary");
-                getChildren().add(restart);
-            }
-            return;
-        }
-        Button restart = button("new-game", "Новая партия", () -> {
-            if (game.finished() || game.moves().isEmpty()) {
-                game.newGame();
+        Button restart = button("new-game", "Новая партия", this::startOver);
+        if (match.timed() && !game.finished() && !match.paused() && newGame != null) {
+            Button pause = button("pause", "Пауза", () -> {
+                match.pause(now());
                 refresh.run();
-            } else {
-                confirm("Начать заново? Текущая партия не сохранится.", "Начать", game::newGame);
-            }
-        });
-        if (game.finished()) {
-            restart.getStyleClass().add("primary");
+            });
+            getChildren().add(new HBox(7, pause, restart));
+        } else if (game.finished() && rematch != null) {
+            Button again = button("rematch", "Реванш", rematch);
+            again.getStyleClass().add("primary");
+            getChildren().add(new HBox(7, again, restart));
+        } else {
+            if (game.finished()) restart.getStyleClass().add("primary");
+            getChildren().add(restart);
         }
-        getChildren().add(restart);
+    }
+
+    private void startOver() {
+        if (newGame != null) {
+            // В приложении открываем экран подготовки. Старая партия ждёт на паузе.
+            newGame.run();
+        } else if (game.finished() || game.moves().isEmpty()) {
+            restartHere();
+        } else {
+            confirm("Начать заново? Текущая партия не сохранится.", "Начать", this::restartHere);
+        }
+    }
+
+    private void restartHere() {
+        match.reset();
+        match.start(now());
+        refresh.run();
+    }
+
+    private void networkOptions(List<Move> claims) {
+        if (lan.canAnswer()) {
+            Button accept = button("accept-draw", "Принять", () -> answerDraw(true));
+            accept.getStyleClass().add("primary");
+            getChildren().add(new HBox(7, accept, button("decline-draw", "Отклонить", () -> answerDraw(false))));
+        }
+        if (!game.finished() && lan.canPlay()) {
+            if (game.availableClaim() != null || !claims.isEmpty()) {
+                Button claim = button("claim", "Заявить ничью", () -> chooseClaim(claims));
+                claim.getStyleClass().add("primary");
+                getChildren().add(claim);
+            }
+            offer = button("offer", "Предложить ничью", this::offerDraw);
+            offer.setDisable(!game.canAgreeDraw() || match.awaitingAnswer());
+            if (!game.canAgreeDraw()) {
+                offer.setTooltip(new Tooltip("Оба игрока должны сделать хотя бы один ход."));
+            }
+            Button resign = button("resign", "Сдаться", () -> confirm(
+                    lan.player == Piece.Color.WHITE ? "Белые сдаются?" : "Чёрные сдаются?",
+                    "Сдаться", lan::resign));
+            getChildren().add(new HBox(7, offer, resign));
+        }
+        if (lan.canRestart()) {
+            Button restart = button("new-game", "Новая партия", () -> {
+                lan.restart();
+                refresh.run();
+            });
+            restart.getStyleClass().add("primary");
+            getChildren().add(restart);
+        }
     }
 
     private void offerDraw() {
@@ -100,9 +155,14 @@ final class GameActions extends VBox {
             refresh.run();
             return;
         }
-        String question = game.turn() == Piece.Color.WHITE
+        Piece.Color side = game.turn();
+        String question = side == Piece.Color.WHITE
                 ? "Чёрные, вы согласны на ничью?" : "Белые, вы согласны на ничью?";
-        confirm(question, "Принять", game::agreeDraw);
+        // За одним ПК оба игрока рядом: предложение и ответ — одно подтверждение.
+        confirm(question, "Принять", () -> {
+            long at = now();
+            if (match.offer(side, at) == Game.MoveResult.MOVED) match.answer(side.opposite(), true, at);
+        });
     }
 
     private void answerDraw(boolean accept) {
@@ -129,10 +189,8 @@ final class GameActions extends VBox {
             Move intended = now && index == 0 ? null : moves.get(now ? index - 1 : index);
             if (lan != null) {
                 lan.claimDraw(intended);
-            } else if (intended == null) {
-                game.claimDraw();
             } else {
-                game.claimDrawBefore(intended);
+                match.claim(game.turn(), intended, now());
             }
         });
         getChildren().add(1, choices);

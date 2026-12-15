@@ -1,8 +1,10 @@
 package chess.ui;
 
 import chess.game.CompletedGame;
-import chess.game.Game;
 import chess.game.Piece.Color;
+import chess.game.TimeControl;
+import chess.game.TimeSource;
+import chess.net.Match;
 import chess.storage.GameRepository;
 import javafx.application.Application;
 import javafx.geometry.Rectangle2D;
@@ -18,6 +20,7 @@ import javafx.stage.WindowEvent;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.security.SecureRandom;
 import java.sql.SQLException;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -29,16 +32,18 @@ public final class ChessApp extends Application {
 
     private final Deque<CompletedGame> pending = new ArrayDeque<>();
     private final StackPane window = new StackPane();
+    private final SecureRandom random = new SecureRandom();
     private GameRepository repository;
     private GameView gameView;
-    private GameView localGame;
+    private GameView localView;
+    private Color localBottom = Color.WHITE;
     private HistoryView historyView;
+    private GameSetupView setup;
     private LanLobby lobby;
     private ClubView club;
     private MainMenu menu;
     private boolean historyFromMenu;
     private final SoundPlayer sounds = new SoundPlayer();
-    private final Game local = new Game();
     private Stage stage;
 
     @Override
@@ -46,14 +51,12 @@ public final class ChessApp extends Application {
         this.stage = stage;
         repository = new GameRepository(databasePath());
         menu = new MainMenu(window, databasePath().toAbsolutePath().resolveSibling("settings.properties"),
-                this::openLocal, this::openLobby, this::openClub, this::openHistory,
+                this::openLocal, () -> openLocalSetup(false), this::openLobby, this::openClub, this::openHistory,
                 () -> stage.fireEvent(new WindowEvent(stage, WindowEvent.WINDOW_CLOSE_REQUEST)));
-        localGame = new GameView(local, null, this::onCompleted, this::openHistory, this::savePending,
-                this::leaveLobby, sounds::play, menu.options);
-        gameView = localGame;
-        lobby = new LanLobby(this::startLanGame, () -> gameView.afterAction(), this::leaveLobby);
+        setup = new GameSetupView();
+        lobby = new LanLobby(this::startLanGame, this::updateGame, this::leaveLobby);
         club = new ClubView(databasePath().resolveSibling("club.sqlite"), this::startLanGame,
-                () -> gameView.afterAction(), this::leaveLobby, menu::clubCaption);
+                this::updateGame, this::leaveLobby, menu::clubCaption);
         historyView = new HistoryView(repository, this::returnToGame);
         window.getChildren().setAll(menu);
         window.getStyleClass().add("board-window");
@@ -74,7 +77,7 @@ public final class ChessApp extends Application {
         stage.setScene(scene);
         stage.setResizable(false);
         stage.setOnCloseRequest(event -> {
-            gameView.settlePosition();
+            if (gameView != null) gameView.settlePosition();
             if (!pending.isEmpty() && !confirmExit(stage)) {
                 event.consume();
             }
@@ -83,6 +86,8 @@ public final class ChessApp extends Application {
             sounds.close();
             lobby.close();
             club.close();
+            if (localView != null) localView.dispose();
+            if (gameView != null) gameView.dispose();
         });
         stage.show();
     }
@@ -96,6 +101,10 @@ public final class ChessApp extends Application {
         return localAppData == null || localAppData.isBlank()
                 ? Path.of(System.getProperty("user.home"), ".chess", "history.sqlite")
                 : Path.of(localAppData, "Chess", "history.sqlite");
+    }
+
+    private void updateGame() {
+        if (gameView != null) gameView.afterAction();
     }
 
     private void onCompleted(CompletedGame game) {
@@ -112,11 +121,13 @@ public final class ChessApp extends Application {
         } catch (IOException | SQLException failure) {
             LOG.log(System.Logger.Level.WARNING, "Не удалось сохранить партию", failure);
         }
-        gameView.showSaveWarning(!pending.isEmpty());
+        if (gameView != null) gameView.showSaveWarning(!pending.isEmpty());
     }
 
     private void openHistory() {
         historyFromMenu = window.getChildren().contains(menu);
+        // За одним ПК уход с активной доски ставит партию на паузу. Сетевые часы идут.
+        if (!historyFromMenu && gameView == localView && localView != null) localView.pauseForLeaving();
         historyView.fromMenu(historyFromMenu);
         window.getChildren().setAll(historyView);
         historyView.reload();
@@ -124,7 +135,7 @@ public final class ChessApp extends Application {
     }
 
     private void returnToGame() {
-        if (historyFromMenu) {
+        if (historyFromMenu || gameView == null) {
             leaveLobby();
             return;
         }
@@ -132,10 +143,48 @@ public final class ChessApp extends Application {
         gameView.focusHistoryButton();
     }
 
+    private boolean localActive() {
+        return localView != null && localView.active();
+    }
+
+    /** «Игра за одним компьютером» или «Продолжить партию на этом ПК». */
     private void openLocal() {
-        gameView = localGame;
+        if (localActive()) showLocal();
+        else openLocalSetup(false);
+    }
+
+    private void showLocal() {
+        gameView = localView;
         gameView.showSaveWarning(!pending.isEmpty());
+        stage.setTitle("Шахматы");
         window.getChildren().setAll(gameView);
+        gameView.focusHistoryButton();
+    }
+
+    /** Экран подготовки. Старая партия стоит на паузе, пока замену не подтвердят. */
+    private void openLocalSetup(boolean fromBoard) {
+        if (localView != null) localView.pauseForLeaving();
+        var initial = new GameSetupView.Choice(menu.options.lastControl(), menu.options.lastColor());
+        setup.edit(GameSetupView.Mode.LOCAL, "За одним компьютером", initial, choice -> {
+            menu.options.remember(choice.control(), choice.color());
+            startLocal(choice.control(), choice.color().resolve(random));
+        }, fromBoard && localView != null ? this::showLocal : this::leaveLobby, this::localActive);
+        window.getChildren().setAll(setup);
+    }
+
+    private void startLocal(TimeControl control, Color bottom) {
+        if (localView != null) localView.dispose();
+        localBottom = bottom;
+        localView = new GameView(new Match(control, TimeSource.SYSTEM), null, bottom, new GameView.Hooks(
+                this::onCompleted, this::openHistory, this::savePending, this::leaveLobby, sounds::play,
+                sounds::warn, () -> openLocalSetup(true), this::rematchLocal), menu.options);
+        showLocal();
+        localView.begin();
+    }
+
+    /** Реванш за одним ПК: прежнее время, цвета меняются местами. */
+    private void rematchLocal() {
+        startLocal(localView.match().control(), localBottom.opposite());
     }
 
     private void openLobby() {
@@ -151,25 +200,30 @@ public final class ChessApp extends Application {
 
     private void leaveClubGame() {
         club.leaveGame();
-        gameView = localGame;
+        if (gameView != null && gameView != localView) gameView.dispose();
+        gameView = localView;
         openClub();
     }
 
     private void startLanGame(LanGame lan) {
-        gameView = new GameView(lan.game, lan, this::onCompleted, this::openHistory, this::savePending,
-                lan.rated() ? this::leaveClubGame : this::leaveLobby, sounds::play, menu.options);
+        if (gameView != null && gameView != localView) gameView.dispose();
+        gameView = new GameView(lan.match(), lan, lan.player, new GameView.Hooks(this::onCompleted,
+                this::openHistory, this::savePending, lan.rated() ? this::leaveClubGame : this::leaveLobby,
+                sounds::play, sounds::warn, null, null), menu.options);
         gameView.showSaveWarning(!pending.isEmpty());
         stage.setTitle(lan.player == Color.WHITE ? "Шахматы · Белые" : "Шахматы · Чёрные");
         window.getChildren().setAll(gameView);
     }
 
     private void leaveLobby() {
+        if (gameView == localView && localView != null) localView.pauseForLeaving();
         lobby.close();
-        gameView = localGame;
-        gameView.showSaveWarning(!pending.isEmpty());
+        if (gameView != null && gameView != localView) gameView.dispose();
+        gameView = localView;
+        if (gameView != null) gameView.showSaveWarning(!pending.isEmpty());
         stage.setTitle("Шахматы");
         window.getChildren().setAll(menu);
-        menu.resume(!local.finished() && !local.moves().isEmpty());
+        menu.resume(localActive());
     }
 
     private boolean confirmExit(Stage stage) {

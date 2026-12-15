@@ -7,23 +7,36 @@ import javax.sound.sampled.Clip;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Две короткие записи на окно. Загрузка и работа со звуковой картой идут вне JavaFX. */
+/**
+ * Короткие записи на окно: ход, взятие и сигнал «мало времени». Загрузка и работа
+ * со звуковой картой идут вне JavaFX. У сигнала свой Clip, поэтому он не обрывает стук хода.
+ */
 final class SoundPlayer implements AutoCloseable {
     private final ExecutorService audio = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("chess-sound").factory());
     private Clip move;
     private Clip capture;
+    private Clip warning;
     SoundPlayer() {
         audio.execute(() -> {
             move = load("move");
             capture = load("capture");
+            warning = load("low-time");
         });
     }
 
     void play(Move played) {
+        start(() -> played.captured() == null ? move : capture);
+    }
+
+    void warn() {
+        start(() -> warning);
+    }
+
+    private void start(java.util.function.Supplier<Clip> choice) {
         if (audio.isShutdown()) return;
         audio.execute(() -> {
-            Clip clip = played.captured() == null ? move : capture;
+            Clip clip = choice.get();
             if (clip == null) return;
             try {
                 clip.stop();
@@ -61,6 +74,7 @@ final class SoundPlayer implements AutoCloseable {
         audio.execute(() -> {
             if (move != null) move.close();
             if (capture != null) capture.close();
+            if (warning != null) warning.close();
         });
         audio.shutdown();
     }

@@ -28,10 +28,11 @@ final class MainMenu extends HBox {
     private final Label warning = new Label();
     private final Button club;
     private final Button local;
+    private final Button newLocal;
     private final StackPane window;
     private final Path settings;
 
-    MainMenu(StackPane window, Path settings, Runnable play, Runnable network, Runnable openClub,
+    MainMenu(StackPane window, Path settings, Runnable play, Runnable fresh, Runnable network, Runnable openClub,
              Runnable history, Runnable exit) {
         this.window = window;
         this.settings = settings;
@@ -49,8 +50,12 @@ final class MainMenu extends HBox {
 
         local = action("open-local", "Игра за одним компьютером", play);
         local.getStyleClass().add("primary");
+        // Видна только при незавершённой партии за этим ПК. Замену подтверждаем на экране подготовки.
+        newLocal = action("new-local", "Новая партия за одним ПК", fresh);
+        newLocal.managedProperty().bind(newLocal.visibleProperty());
+        newLocal.setVisible(false);
         club = action("open-club", "Шахматный клуб", openClub);
-        choices.getChildren().addAll(local, action("open-network", "Игра по сети", network), club,
+        choices.getChildren().addAll(local, newLocal, action("open-network", "Игра по сети", network), club,
                 new Separator(), action("open-history", "История партий", history),
                 action("open-settings", "Настройки", this::options), action("exit-game", "Выход", exit));
         warning.setWrapText(true);
@@ -106,7 +111,8 @@ final class MainMenu extends HBox {
 
     void resume(boolean playing) {
         local.setText(playing ? "Продолжить партию на этом ПК" : "Игра за одним компьютером");
-        local.requestFocus();
+        newLocal.setVisible(playing);
+        showChoices();
     }
 
     private void options() {

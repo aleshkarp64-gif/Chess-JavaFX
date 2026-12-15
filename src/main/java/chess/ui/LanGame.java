@@ -24,6 +24,7 @@ final class LanGame {
     private final String opponent;
     private final String nick;
     private final String rating;
+    private final String ownRating;
     private UUID id;
     private Instant actionTime;
     private boolean connected = true;
@@ -40,10 +41,17 @@ final class LanGame {
         opponent = null;
         nick = null;
         rating = null;
+        ownRating = null;
     }
 
     LanGame(UUID id, Color player, String nick, String opponent, String rating, Consumer<String> club) {
+        this(id, player, nick, null, opponent, rating, club);
+    }
+
+    LanGame(UUID id, Color player, String nick, String ownRating, String opponent, String rating,
+            Consumer<String> club) {
         this.id = id;
+        this.ownRating = ownRating;
         this.player = player;
         this.opponent = opponent;
         this.nick = nick;
@@ -56,6 +64,19 @@ final class LanGame {
     String playerName(Color side) {
         if (rated()) return side == player ? nick : opponent;
         return side == Color.WHITE ? "Белые" : "Чёрные";
+    }
+
+    /** Elo в полосе игрока — только в клубе. */
+    String rating(Color side) {
+        if (!rated()) return null;
+        return side == player ? ownRating : rating;
+    }
+
+    Match match() { return match; }
+
+    /** Локальный ноль у сетевого игрока: ждём решения ведущего. */
+    boolean awaitingVerdict(Color side, long now) {
+        return false;
     }
 
     boolean rated() { return club != null; }
@@ -168,9 +189,8 @@ final class LanGame {
 
     Optional<CompletedGame> completedGame() {
         // В двух окнах на одном ПК обе записи с одним UUID попадут в одну историю.
-        return game.completedGame().map(result -> new CompletedGame(id,
-                Instant.ofEpochMilli(actionTime.toEpochMilli()), result.winner(), result.reason(),
-                result.moves(), result.intendedMove()));
+        return match.completedGame().map(result -> result.withId(id,
+                Instant.ofEpochMilli(actionTime.toEpochMilli())));
     }
 
     void disconnect() {

@@ -13,8 +13,8 @@ public final class RatedBoard {
     private final GameSettings settings = new GameSettings();
     private final LanGame lan = new LanGame(UUID.randomUUID(), Piece.Color.WHITE,
             "Алия", "Данияр", "1200", requests::add);
-    public final GameView view = new GameView(lan.game, lan, result -> {}, null,
-            () -> {}, null, sounds::add, settings);
+    public final GameView view = new GameView(lan.match(), lan, Piece.Color.WHITE, new GameView.Hooks(
+            result -> {}, null, () -> {}, null, sounds::add, () -> {}, null, null), settings);
 
     public void confirm(String action) {
         lan.receive("123 " + action);

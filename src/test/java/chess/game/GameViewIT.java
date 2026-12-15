@@ -164,7 +164,7 @@ class GameViewIT {
             onFxThread(() -> press(white, "offer"));
             awaitFx(() -> black.lookup("#decline-draw") != null);
             onFxThread(() -> press(black, "decline-draw"));
-            awaitFx(() -> white.lookup("#offer") != null);
+            awaitFx(() -> white.lookup("#offer") != null && !white.lookup("#offer").isDisabled());
             onFxThread(() -> press(white, "offer"));
             awaitFx(() -> black.lookup("#accept-draw") != null);
             onFxThread(() -> press(black, "accept-draw"));
@@ -178,6 +178,7 @@ class GameViewIT {
                 assertEquals(0, moveCount(white));
                 press(white, "leave-network");
                 press(white, "open-local");
+                press(white, "start-game");
                 choose(white, "e2 e4");
                 assertEquals(1, moveCount(white));
             });
@@ -334,6 +335,8 @@ class GameViewIT {
                 press(scene, "open-club");
                 press(scene, "club-back");
                 press(scene, "open-local");
+                assertTrue(((javafx.scene.control.ToggleButton) scene.lookup("#tc-none")).isSelected());
+                press(scene, "start-game");
                 choose(scene, "e2 e4");
                 press(scene, "main-menu");
                 press(scene, "open-settings");
@@ -357,7 +360,8 @@ class GameViewIT {
                 assertEquals(0, scene.lookup("#d5 .piece").getTranslateY());
                 snapshot(scene, "blue");
                 press(scene, "new-game");
-                press(scene, "confirm");
+                press(scene, "start-game");
+                press(scene, "confirm-replace");
                 assertEquals(0, moveCount(scene));
                 press(scene, "main-menu");
                 ((Button) scene.lookup("#exit-game")).fire();
@@ -403,6 +407,7 @@ class GameViewIT {
             try {
                 Scene scene = stage.getScene();
                 press(scene, "open-local");
+                press(scene, "start-game");
                 assertEquals(64, scene.getRoot().lookupAll(".square").size());
                 assertTrue(scene.lookup("#a1").getStyleClass().contains("square-dark"));
                 assertTrue(scene.lookup("#h1").getStyleClass().contains("square-light"));
@@ -423,9 +428,10 @@ class GameViewIT {
                 assertEquals("Мат", table.getColumns().get(2).getCellData(0));
                 press(scene, "back-to-game");
                 press(scene, "new-game");
+                press(scene, "start-game");
                 assertEquals(32, scene.getRoot().lookupAll(".piece").size());
                 assertEquals("Ход белых", text(scene, "turn-label"));
-                assertTrue(history.getItems().isEmpty());
+                assertEquals(0, moveCount(scene), "новая партия — новая доска");
             } finally {
                 stage.close();
             }
@@ -440,8 +446,10 @@ class GameViewIT {
             try {
                 Scene scene = first.getScene();
                 press(scene, "open-local");
+                press(scene, "start-game");
                 choose(scene, "f2 f3 e7 e5 g2 g4 d8 h4");
                 press(scene, "new-game");
+                press(scene, "start-game");
                 choose(scene, "e2 e4 e7 e5");
                 press(scene, "open-history");
                 assertEquals(1, ((TableView<?>) scene.lookup("#game-history")).getItems().size());
@@ -482,10 +490,12 @@ class GameViewIT {
             try {
                 Scene scene = stage.getScene();
                 press(scene, "open-local");
+                press(scene, "start-game");
                 choose(scene, "f2 f3 e7 e5 g2 g4 d8 h4");
                 assertEquals("Победа чёрных", text(scene, "turn-label"));
                 assertTrue(scene.lookup("#retry-save").getParent().isVisible());
                 press(scene, "new-game");
+                press(scene, "start-game");
                 press(scene, "open-history");
                 assertEquals("Не удалось открыть историю партий.", text(scene, "history-placeholder"));
                 Files.move(blocked, folder.resolve("blocker"));
@@ -623,6 +633,7 @@ class GameViewIT {
                 snapshot(s, "controls");
                 press(s, "settings-back");
                 press(s, "open-local");
+                press(s, "start-game");
                 var root = s.lookup(".board-window");
                 double scale = root.getScaleX();
                 root.setScaleX(0.8);
@@ -751,6 +762,7 @@ class GameViewIT {
             try {
                 Scene s = stage.getScene();
                 press(s, "open-local");
+                press(s, "start-game");
                 var cell = s.lookup("#a2");
                 var origin = cell.localToScene(32, 32);
                 var outside = s.lookup("#a4").localToScene(-2000, 32);
@@ -861,6 +873,270 @@ class GameViewIT {
             assertTrue(text(check, "turn-label").contains("Шах"));
             choose(check, "d2 e3");
             assertEquals("Ход чёрных", text(check, "turn-label"));
+        });
+    }
+
+    private static void toggle(Scene scene, String id) {
+        var button = (javafx.scene.control.ToggleButton) scene.lookup("#" + id);
+        assertNotNull(button, id);
+        button.fire();
+        scene.getRoot().applyCss();
+        scene.getRoot().layout();
+    }
+
+    private static boolean shown(Scene scene, String id) {
+        var node = scene.lookup("#" + id);
+        if (node == null) return false;
+        for (var current = node; current != null; current = current.getParent()) {
+            if (!current.isVisible()) return false;
+        }
+        return true;
+    }
+
+    @Test
+    void setupScreenStartsTimedGameAndKeepsItPausedFromMenu() throws Exception {
+        Path database = folder.resolve("setup/history.sqlite");
+        onFxThread(() -> {
+            Stage stage = openApp(database);
+            try {
+                Scene scene = stage.getScene();
+                press(scene, "open-local");
+                assertTrue(((javafx.scene.control.ToggleButton) scene.lookup("#tc-none")).isSelected());
+                assertTrue(((javafx.scene.control.ToggleButton) scene.lookup("#color-WHITE")).isSelected());
+                assertEquals("Без времени", text(scene, "setup-summary-title"));
+                toggle(scene, "tc-3-2");
+                assertEquals("Блиц · 3+2", text(scene, "setup-summary-title"));
+                assertTrue(text(scene, "setup-summary").contains("3 минуты каждому, ещё 2 секунды"));
+                assertTrue(((javafx.scene.control.ToggleButton) scene.lookup("#tc-3-2")).getText().startsWith("✓"));
+                toggle(scene, "tc-3-2");
+                assertTrue(((javafx.scene.control.ToggleButton) scene.lookup("#tc-3-2")).isSelected(), "выбор не снимается");
+                toggle(scene, "color-BLACK");
+                assertTrue(text(scene, "setup-summary").contains("Снизу чёрные"));
+                snapshot(scene, "setup");
+                press(scene, "start-game");
+
+                assertEquals("Блиц 3+2 · За одним ПК", text(scene, "game-mode"));
+                assertEquals("03:00", text(scene, "white-clock-text"));
+                assertEquals("03:00", text(scene, "black-clock-text"));
+                assertTrue(scene.lookup("#white-clock").getPseudoClassStates().contains(PseudoClass.getPseudoClass("active")));
+                assertTrue(scene.lookup("#a1").localToScene(0, 0).getY() < scene.lookup("#h8").localToScene(0, 0).getY(),
+                        "чёрные снизу");
+                choose(scene, "e2 e4");
+                assertEquals(1, moveCount(scene));
+                press(scene, "main-menu");
+                assertEquals("Продолжить партию на этом ПК", ((Button) scene.lookup("#open-local")).getText());
+                assertTrue(scene.lookup("#new-local").isVisible());
+                press(scene, "new-local");
+                press(scene, "start-game");
+                assertNotNull(scene.lookup("#confirm-replace"));
+                press(scene, "cancel-replace");
+                press(scene, "setup-back");
+                press(scene, "open-local");
+                assertTrue(shown(scene, "pause-title"), "после возврата ждём «Продолжить»");
+                choose(scene, "e7 e5");
+                assertEquals(1, moveCount(scene), "на паузе ввод закрыт");
+                snapshot(scene, "pause");
+                press(scene, "resume");
+                assertFalse(shown(scene, "pause-title"));
+                choose(scene, "e7 e5");
+                assertEquals(2, moveCount(scene));
+                press(scene, "open-history");
+                press(scene, "back-to-game");
+                assertTrue(shown(scene, "pause-title"), "история ставит локальную партию на паузу");
+                press(scene, "resume");
+                press(scene, "pause");
+                assertTrue(shown(scene, "pause-title"));
+                press(scene, "resume");
+            } finally {
+                stage.close();
+            }
+            Stage again = openApp(database);
+            try {
+                Scene scene = again.getScene();
+                press(scene, "open-local");
+                assertTrue(((javafx.scene.control.ToggleButton) scene.lookup("#tc-3-2")).isSelected(), "выбор запомнился");
+                assertTrue(((javafx.scene.control.ToggleButton) scene.lookup("#color-BLACK")).isSelected());
+            } finally {
+                again.close();
+            }
+        });
+    }
+
+    @Test
+    void customTimeShowsErrorsNextToFieldsAndKeepsValues() throws Exception {
+        onFxThread(() -> {
+            Stage stage = openApp(folder.resolve("custom/history.sqlite"));
+            try {
+                Scene scene = stage.getScene();
+                press(scene, "open-local");
+                toggle(scene, "tc-custom");
+                assertTrue(shown(scene, "custom-time"));
+                fill(scene, "custom-minutes", "180");
+                fill(scene, "custom-seconds", "1");
+                fill(scene, "custom-increment", "61");
+                press(scene, "start-game");
+                assertFalse(text(scene, "custom-minutes-error").isEmpty());
+                assertFalse(text(scene, "custom-increment-error").isEmpty());
+                assertTrue(text(scene, "custom-seconds-error").isEmpty());
+                assertNull(scene.lookup("#move-history"), "партия не началась");
+                assertEquals("1", ((TextField) scene.lookup("#custom-seconds")).getText(), "значения сохранены");
+                fill(scene, "custom-seconds", "abc");
+                fill(scene, "custom-increment", "60");
+                press(scene, "start-game");
+                assertTrue(text(scene, "custom-seconds-error").contains("целое число"));
+                assertTrue(text(scene, "custom-increment-error").isEmpty());
+                fill(scene, "custom-minutes", "0");
+                fill(scene, "custom-seconds", "9");
+                press(scene, "start-game");
+                assertFalse(text(scene, "custom-minutes-error").isEmpty());
+                fill(scene, "custom-seconds", "10");
+                assertEquals("Рапид · 0:10+60", text(scene, "setup-summary-title"));
+                press(scene, "start-game");
+                assertEquals("00:10", text(scene, "white-clock-text"));
+                press(scene, "new-game");
+                assertTrue(((javafx.scene.control.ToggleButton) scene.lookup("#tc-custom")).isSelected());
+                fill(scene, "custom-minutes", "180");
+                fill(scene, "custom-seconds", "0");
+                press(scene, "start-game");
+                press(scene, "confirm-replace");
+                assertEquals("3:00:00", text(scene, "white-clock-text"));
+                press(scene, "new-game");
+                scene.lookup("#custom-minutes").fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "",
+                        KeyCode.ESCAPE, false, false, false, false));
+                assertTrue(shown(scene, "pause-title"), "Esc возвращает к партии без старта");
+            } finally {
+                stage.close();
+            }
+        });
+    }
+
+    @Test
+    void clockWarnsOncePausesExactlyAndFlagsWithoutInput() throws Exception {
+        onFxThread(() -> {
+            var board = new chess.ui.ClockBoard(new TimeControl(12_000, 0), Piece.Color.WHITE);
+            Scene s = board.scene();
+            board.begin();
+            assertEquals("00:12", text(s, "white-clock-text"));
+            assertEquals(0, board.warnings);
+            board.ms(2_500);
+            board.refresh();
+            assertEquals("00:09,5", text(s, "white-clock-text"));
+            assertTrue(s.lookup("#white-clock").getPseudoClassStates().contains(PseudoClass.getPseudoClass("low")));
+            assertEquals(1, board.warnings);
+            double width = s.lookup("#white-clock").getLayoutBounds().getWidth();
+            double square = s.lookup("#e2").localToScene(0, 0).getX();
+            board.ms(100);
+            board.refresh();
+            assertEquals(1, board.warnings, "один сигнал на игрока");
+            choose(s, "e2 e4");
+            board.ms(2_100);
+            board.refresh();
+            assertEquals("00:09,9", text(s, "black-clock-text"));
+            assertEquals(2, board.warnings);
+            snapshot(s, "low-time");
+            assertEquals(width, s.lookup("#white-clock").getLayoutBounds().getWidth(), 0.01);
+            assertEquals(square, s.lookup("#e2").localToScene(0, 0).getX(), 0.01, "цифры не двигают доску");
+            board.pause();
+            board.ms(60_000);
+            board.refresh();
+            assertEquals("00:09,9", text(s, "black-clock-text"));
+            press(s, "resume");
+            assertEquals(2, board.warnings, "пауза не повторяет сигнал");
+            board.ms(9_900);
+            board.refresh();
+            assertEquals("Победа белых", text(s, "turn-label"));
+            assertTrue(text(s, "move-feedback").contains("У чёрных закончилось время"));
+            assertEquals("00:00,0", text(s, "black-clock-text"));
+            assertEquals(1, board.results.size());
+            assertEquals(EndReason.TIMEOUT, board.results.getFirst().reason());
+            assertEquals(0, board.results.getFirst().blackLeftMillis());
+            board.ms(5_000);
+            board.refresh();
+            assertEquals(1, board.results.size(), "одно завершение");
+            assertNotNull(s.lookup("#rematch"));
+
+            var quiet = new chess.ui.ClockBoard(new TimeControl(10_000, 0), Piece.Color.WHITE);
+            quiet.mute();
+            Scene q = quiet.scene();
+            quiet.begin();
+            assertTrue(q.lookup("#white-clock").getPseudoClassStates().contains(PseudoClass.getPseudoClass("low")),
+                    "старт с 10 секундами сразу показывает предупреждение");
+            assertEquals(0, quiet.warnings, "без звука остаётся только визуальный сигнал");
+        });
+    }
+
+    @Test
+    void timeoutClosesPromotionChoiceAndKeepsPosition() throws Exception {
+        onFxThread(() -> {
+            var board = new chess.ui.ClockBoard(game("8/P6k/8/8/8/8/8/K7", Piece.Color.WHITE),
+                    new TimeControl(10_000, 0), Piece.Color.WHITE);
+            Scene s = board.scene();
+            board.begin();
+            choose(s, "a7 a8");
+            assertTrue(s.lookup("#promote-QUEEN").getParent().isVisible());
+            board.ms(10_000);
+            board.refresh();
+            assertFalse(s.lookup("#promote-QUEEN").getParent().isVisible());
+            assertEquals(EndReason.TIMEOUT_NO_MATE, board.match.game.reason());
+            assertEquals("Ничья", text(s, "turn-label"));
+            assertTrue(board.match.game.moves().isEmpty());
+            assertTrue(s.lookup("#a7").getAccessibleText().contains("пешка"));
+        });
+    }
+
+    @Test
+    void rematchSwapsSidesAndKeepsTheControl() throws Exception {
+        onFxThread(() -> {
+            Stage stage = openApp(folder.resolve("rematch/history.sqlite"));
+            try {
+                Scene scene = stage.getScene();
+                press(scene, "open-local");
+                toggle(scene, "tc-1-0");
+                press(scene, "start-game");
+                assertTrue(scene.lookup("#a1").localToScene(0, 0).getY() > scene.lookup("#h8").localToScene(0, 0).getY());
+                press(scene, "resign");
+                press(scene, "confirm");
+                assertEquals("Победа чёрных", text(scene, "turn-label"));
+                snapshot(scene, "result");
+                press(scene, "rematch");
+                assertEquals("Пуля 1+0 · За одним ПК", text(scene, "game-mode"));
+                assertEquals("01:00", text(scene, "white-clock-text"));
+                assertEquals(0, moveCount(scene));
+                assertTrue(scene.lookup("#a1").localToScene(0, 0).getY() < scene.lookup("#h8").localToScene(0, 0).getY(),
+                        "после реванша снизу чёрные");
+                press(scene, "resign");
+                press(scene, "confirm");
+                press(scene, "rematch");
+                assertTrue(scene.lookup("#a1").localToScene(0, 0).getY() > scene.lookup("#h8").localToScene(0, 0).getY());
+                assertEquals(2, new chess.storage.GameRepository(folder.resolve("rematch/history.sqlite")).history().size());
+            } finally {
+                stage.close();
+            }
+        });
+    }
+
+    @Test
+    void crowdedPlayerBarKeepsClockVisible() throws Exception {
+        onFxThread(() -> {
+            var moves = new java.util.ArrayList<Move>();
+            Piece.Type[] types = {Piece.Type.PAWN, Piece.Type.PAWN, Piece.Type.PAWN, Piece.Type.PAWN,
+                    Piece.Type.PAWN, Piece.Type.PAWN, Piece.Type.PAWN, Piece.Type.PAWN, Piece.Type.KNIGHT,
+                    Piece.Type.KNIGHT, Piece.Type.BISHOP, Piece.Type.BISHOP, Piece.Type.ROOK, Piece.Type.ROOK,
+                    Piece.Type.QUEEN};
+            for (Piece.Type type : types) {
+                moves.add(new Move(Square.fromAddress("a1"), Square.fromAddress("a2"),
+                        new Piece(Piece.Color.WHITE, Piece.Type.QUEEN), new Piece(Piece.Color.BLACK, type)));
+            }
+            var bar = chess.ui.ClockBoard.crowdedBar("ЩЩЩЩЩЩЩЩЩЩЩЩЩЩЩЩ", "1216", moves, 39, 3_900_000_000_000L);
+            var clock = bar.lookup("#white-clock");
+            var name = (Label) bar.lookup("#white-name");
+            assertTrue(bar.getWidth() <= 512.5, "полоса не шире доски: " + bar.getWidth());
+            assertTrue(clock.getBoundsInParent().getMaxX() <= bar.getWidth() + 0.5, "часы видны целиком");
+            assertEquals(140, clock.getLayoutBounds().getWidth(), 0.5);
+            assertTrue(name.getWidth() < name.prefWidth(-1), "длинный ник сокращён");
+            assertTrue(bar.lookupAll(".trophy-count").stream().anyMatch(n -> ((Label) n).getText().equals("×8")));
+            assertEquals("+39", ((Label) bar.lookup("#white-lead")).getText());
+            assertTrue(((Label) bar.lookup("#white-clock-text")).getText().equals("1:05:00"));
         });
     }
 }

@@ -11,6 +11,7 @@ class SoundTest {
     @Test
     void bothSoundsAreDistinctShortPcmRecordings() throws Exception {
         assertFalse(Arrays.equals(samples("move"), samples("capture")));
+        assertFalse(Arrays.equals(samples("low-time"), samples("move")));
     }
 
     private byte[] samples(String name) throws Exception {

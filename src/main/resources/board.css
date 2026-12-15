@@ -416,3 +416,193 @@
 .square:focus-visible {
     -fx-effect: innershadow(gaussian, #23342c, 7px, 0.8, 0, 0);
 }
+
+/* 1.5.0 · часы в полосах игроков */
+.clock {
+    -fx-background-color: #ece6d6;
+    -fx-background-radius: 6px;
+    -fx-border-color: #d7d0bd;
+    -fx-border-radius: 6px;
+    -fx-padding: 0 9px;
+}
+
+.clock-digits {
+    -fx-font-family: "Consolas";
+    -fx-font-size: 22px;
+    -fx-text-fill: #48594f;
+}
+
+.clock-marker {
+    -fx-font-family: "Segoe UI Symbol";
+    -fx-font-size: 14px;
+    -fx-text-fill: #48594f;
+}
+
+.clock:active {
+    -fx-background-color: #285843;
+    -fx-border-color: #285843;
+}
+
+.clock:active .clock-digits, .clock:active .clock-marker {
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: bold;
+}
+
+.clock:low .clock-digits, .clock:low .clock-marker {
+    -fx-text-fill: #9b2c1f;
+}
+
+.clock:low:active {
+    -fx-background-color: #9b2c1f;
+    -fx-border-color: #9b2c1f;
+}
+
+.clock:low:active .clock-digits, .clock:low:active .clock-marker {
+    -fx-text-fill: #ffffff;
+}
+
+.clock:waiting {
+    -fx-border-color: #99611c;
+    -fx-border-width: 2px;
+}
+
+.player-rating {
+    -fx-font-size: 14px;
+    -fx-text-fill: #64726a;
+}
+
+.trophy-count {
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #48594f;
+    -fx-padding: 0 4px 0 1px;
+}
+
+.game-mode {
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 13px;
+    -fx-text-fill: #64726a;
+}
+
+/* Пауза за одним ПК: доска затемнена, ввод закрыт */
+.pause-overlay {
+    -fx-background-color: rgba(245, 241, 232, 0.86);
+}
+
+.pause-card {
+    -fx-background-color: #fffdf6;
+    -fx-border-color: #c9c7b8;
+    -fx-background-radius: 10px;
+    -fx-border-radius: 10px;
+    -fx-padding: 18px 22px;
+}
+
+.pause-title {
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #23342c;
+}
+
+/* Экран подготовки партии */
+.setup-context {
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 14px;
+    -fx-text-fill: #64726a;
+}
+
+.setup-group {
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 14px;
+    -fx-text-fill: #48594f;
+}
+
+.toggle-button.setup-chip {
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 15px;
+    -fx-background-color: #fffdf6;
+    -fx-text-fill: #23342c;
+    -fx-border-color: #91a498;
+    -fx-background-radius: 6px;
+    -fx-border-radius: 6px;
+    -fx-padding: 8px 10px;
+    -fx-cursor: hand;
+}
+
+.toggle-button.setup-chip:hover {
+    -fx-background-color: #dfe9db;
+}
+
+.toggle-button.setup-chip:selected {
+    -fx-background-color: #285843;
+    -fx-border-color: #285843;
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: bold;
+}
+
+.toggle-button.setup-chip:focus-visible {
+    -fx-border-color: #99611c;
+    -fx-effect: dropshadow(gaussian, #c28d42, 4px, 0.7, 0, 0);
+}
+
+.setup-custom {
+    -fx-padding: 10px 12px;
+    -fx-background-color: #fffdf6;
+    -fx-border-color: #c9c7b8;
+    -fx-background-radius: 6px;
+    -fx-border-radius: 6px;
+}
+
+.setup .text-field {
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 15px;
+    -fx-background-color: white;
+    -fx-border-color: #91a498;
+    -fx-background-radius: 5px;
+    -fx-border-radius: 5px;
+    -fx-text-fill: #23342c;
+}
+
+.setup .text-field:focused {
+    -fx-border-color: #99611c;
+}
+
+.setup-error {
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 13px;
+    -fx-text-fill: #9b2c1f;
+}
+
+.setup-card {
+    -fx-background-color: #fffdf6;
+    -fx-border-color: #c9c7b8;
+    -fx-background-radius: 9px;
+    -fx-border-radius: 9px;
+    -fx-padding: 16px 18px;
+}
+
+.setup-summary-title {
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #23342c;
+}
+
+.setup-tag {
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 13px;
+    -fx-padding: 3px 10px;
+    -fx-background-radius: 10px;
+}
+
+.setup-tag.unrated {
+    -fx-background-color: #ece6d6;
+    -fx-text-fill: #48594f;
+}
+
+.setup-tag.rated {
+    -fx-background-color: #f3d384;
+    -fx-text-fill: #5a3d0b;
+    -fx-font-weight: bold;
+}
