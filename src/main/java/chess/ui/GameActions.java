@@ -139,14 +139,47 @@ final class GameActions extends VBox {
                     "Сдаться", lan::resign));
             getChildren().add(new HBox(7, offer, resign));
         }
-        if (lan.canRestart()) {
-            Button restart = button("new-game", "Новая партия", () -> {
-                lan.restart();
-                refresh.run();
-            });
-            restart.getStyleClass().add("primary");
-            getChildren().add(restart);
+        LanGame.Rematches rematches = lan.rematches();
+        if (game.finished() && rematches != null) {
+            switch (rematches.rematch()) {
+                case NONE, DECLINED -> {
+                    if (rematches.rematch() == LanGame.Rematch.DECLINED) {
+                        getChildren().add(note("Соперник отказался от реванша."));
+                    }
+                    Button again = button("rematch", "Реванш", () -> {
+                        rematches.requestRematch();
+                        refresh.run();
+                    });
+                    again.getStyleClass().add("primary");
+                    getChildren().add(again);
+                }
+                case SENT -> getChildren().addAll(note("Ждём ответа на реванш."),
+                        button("cancel-rematch", "Отменить", () -> {
+                            rematches.cancelRematch();
+                            refresh.run();
+                        }));
+                case RECEIVED -> {
+                    Button accept = button("accept-rematch", "Принять", () -> {
+                        rematches.answerRematch(true);
+                        refresh.run();
+                    });
+                    accept.getStyleClass().add("primary");
+                    getChildren().addAll(note(rematches.rematchOffer()), new HBox(7, accept,
+                            button("decline-rematch", "Отказаться", () -> {
+                                rematches.answerRematch(false);
+                                refresh.run();
+                            })));
+                }
+            }
         }
+    }
+
+    private static Label note(String text) {
+        Label label = new Label(text);
+        label.setId("rematch-note");
+        label.setWrapText(true);
+        label.getStyleClass().add("move-feedback");
+        return label;
     }
 
     private void offerDraw() {

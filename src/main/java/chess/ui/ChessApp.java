@@ -54,7 +54,9 @@ public final class ChessApp extends Application {
                 this::openLocal, () -> openLocalSetup(false), this::openLobby, this::openClub, this::openHistory,
                 () -> stage.fireEvent(new WindowEvent(stage, WindowEvent.WINDOW_CLOSE_REQUEST)));
         setup = new GameSetupView();
-        lobby = new LanLobby(this::startLanGame, this::updateGame, this::leaveLobby);
+        lobby = new LanLobby(this::startLanGame, this::updateGame, this::leaveLobby,
+                () -> new GameSetupView.Choice(menu.options.lastControl(), menu.options.lastColor()),
+                choice -> menu.options.remember(choice.control(), choice.color()));
         club = new ClubView(databasePath().resolveSibling("club.sqlite"), this::startLanGame,
                 this::updateGame, this::leaveLobby, menu::clubCaption);
         historyView = new HistoryView(repository, this::returnToGame);

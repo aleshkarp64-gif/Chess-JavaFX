@@ -15,8 +15,19 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 
-/** Код помещает IPv4-адрес, порт и ключ приглашения в одну строку. */
+/**
+ * Код помещает версию протокола, IPv4-адрес, порт и ключ приглашения в одну строку.
+ * С 1.5.0 код длиной 15 символов. Код 1.4.1 из 14 символов распознаётся отдельно,
+ * чтобы подсказать обновить обе игры, а не искать ошибку в символах.
+ */
 public record InviteCode(Inet4Address address, int port, int key) {
+    /** Код из версии игры с другим протоколом. */
+    public static final class OtherVersion extends IllegalArgumentException {
+        public OtherVersion() {
+            super("Для сетевой игры обновите оба приложения до одной версии.");
+        }
+    }
+
     public record Address(Inet4Address ip, String name, boolean wireless) {
         @Override
         public String toString() {
@@ -24,21 +35,28 @@ public record InviteCode(Inet4Address address, int port, int key) {
         }
     }
 
-    private static final int CODE_BYTES = 10;
+    public static final int PROTOCOL = 2;
+    private static final int CODE_BYTES = 11;
 
     public String encode() {
-        byte[] data = ByteBuffer.allocate(CODE_BYTES).put(address.getAddress())
+        byte[] data = ByteBuffer.allocate(CODE_BYTES).put((byte) PROTOCOL).put(address.getAddress())
                 .putShort((short) port).putInt(key).array();
         return Base64.getUrlEncoder().withoutPadding().encodeToString(data);
     }
 
     public static InviteCode parse(String code) {
         String clean = code.strip();
-        if (clean.length() != 14) {
+        if (clean.length() == 14 && clean.matches("[A-Za-z0-9_-]+")) {
+            throw new OtherVersion();
+        }
+        if (clean.length() != 15) {
             throw new IllegalArgumentException("Неверный код партии.");
         }
         byte[] data = Base64.getUrlDecoder().decode(clean);
         ByteBuffer bytes = ByteBuffer.wrap(data);
+        if (bytes.get() != PROTOCOL) {
+            throw new OtherVersion();
+        }
         byte[] ip = new byte[4];
         bytes.get(ip);
         Inet4Address address = ipv4(ip);

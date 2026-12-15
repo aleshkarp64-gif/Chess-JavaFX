@@ -74,6 +74,7 @@ public final class GameView extends HBox {
     private Square draggedTo;
     private int shownMoves = -1;
     private boolean shownPaused;
+    private boolean shownVerdict;
     private UUID reportedResult;
 
     /** Отдельная доска без часов. Используется в проверках и замерах. */
@@ -94,7 +95,11 @@ public final class GameView extends HBox {
         this.lan = lan;
         this.hooks = hooks;
         this.settings = settings;
-        match.checkDeadPositionsAsync(Platform::runLater, this::afterAction);
+        match.checkDeadPositionsAsync(Platform::runLater, () -> {
+            // У создателя прямой партии итог фоновой проверки рассылает судья.
+            if (lan != null) lan.positionSettled();
+            afterAction();
+        });
         actions = new GameActions(match, lan, this::afterAction, hooks.newGame(), hooks.rematch());
         deadline = new DeadlineTimer(time, () -> Platform.runLater(this::checkClock));
 
@@ -107,7 +112,7 @@ public final class GameView extends HBox {
         openHistory.setMaxWidth(Double.MAX_VALUE);
 
         networkButton.setId(lan == null ? "main-menu" : "leave-network");
-        networkButton.setText(lan == null ? "В главное меню" : lan.rated() ? "В клуб" : "Выйти из сетевой партии");
+        networkButton.setText(lan == null ? "В главное меню" : lan.rated() ? "В клуб" : "Выйти из партии");
         networkButton.setMaxWidth(Double.MAX_VALUE);
         networkButton.setVisible(hooks.leave() != null);
         networkButton.managedProperty().bind(networkButton.visibleProperty());
@@ -411,6 +416,12 @@ public final class GameView extends HBox {
             }
         }
         if (lan == null && running != null && now >= match.deadline()) checkClock();
+        boolean verdict = lan != null && running != null && lan.awaitingVerdict(running, now);
+        if (verdict != shownVerdict) {
+            shownVerdict = verdict;
+            if (verdict) feedback.setText("На часах ноль. Ждём подтверждения ведущего.");
+            actions.showOptions();
+        }
     }
 
     private void markSelection(Square address) {
@@ -494,10 +505,13 @@ public final class GameView extends HBox {
         if (!game.finished()) {
             if (!lan.connected()) {
                 feedback.setText(lan.rated() ? "Вернись в клуб." : "Выйди из партии и подключись заново.");
+            } else if (!lan.started()) {
+                feedback.setText("Ждём, когда доска соперника будет готова. Часы пока стоят.");
             } else if (lan.awaitingAnswer()) {
-                feedback.setText(lan.canAnswer() ? "Друг предлагает ничью." : "Ждём ответа на предложение ничьей.");
-            } else if (!lan.canPlay()) {
-                feedback.setText("Ждём ход друга.");
+                feedback.setText(lan.canAnswer() ? "Соперник предлагает ничью. Можно ответить или сделать ход."
+                        : "Ждём ответа на предложение ничьей. Ходить можно.");
+            } else if (!lan.canPlay() && game.turn() != lan.player) {
+                feedback.setText("Ждём ход соперника.");
             }
         }
     }

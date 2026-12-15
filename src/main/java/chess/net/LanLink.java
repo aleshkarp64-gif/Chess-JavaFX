@@ -15,15 +15,24 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-/** Прямое соединение двух окон. Весь обмен с сокетом идёт вне потока интерфейса. */
+/**
+ * Прямое соединение двух окон. Весь обмен с сокетом идёт вне потока интерфейса.
+ * Момент приёма сообщения фиксируется в потоке чтения сразу после получения кадра,
+ * до передачи в окно и до любых проверок.
+ */
 public final class LanLink implements AutoCloseable {
+    public enum Ending { LOST, OTHER_VERSION }
+
     public interface Listener {
-        void connected(UUID gameId);
-        void received(String message);
-        void disconnected();
+        void connected(UUID sessionId);
+        void received(String message, long receivedAt);
+        void disconnected(Ending ending);
+        /** Создатель: к партии пыталась подключиться другая версия игры. */
+        default void otherVersionTried() {}
     }
 
-    private static final String HELLO = "CHESS-LAN-1 ";
+    private static final String FAMILY = "CHESS-LAN-";
+    private static final String HELLO = FAMILY + InviteCode.PROTOCOL + " ";
     private static final String PING = "PING";
     private static final int HANDSHAKE_TIMEOUT = 4_000;
     private static final int CONNECTION_TIMEOUT = 10_000;
@@ -84,7 +93,15 @@ public final class LanLink implements AutoCloseable {
                     candidate.setSoTimeout(HANDSHAKE_TIMEOUT);
                     input = new DataInputStream(candidate.getInputStream());
                     response = new DataOutputStream(candidate.getOutputStream());
-                    if (!readFrame(input).equals(HELLO + InviteCode.accessKey(key))) {
+                    String hello = readFrame(input);
+                    if (hello.startsWith(FAMILY) && !hello.startsWith(HELLO)) {
+                        // Другая версия протокола: отвечаем своей версией и ждём дальше.
+                        writeFrame(response, HELLO + "VERSION");
+                        candidate.close();
+                        events.execute(listener::otherVersionTried);
+                        continue;
+                    }
+                    if (!hello.equals(HELLO + InviteCode.accessKey(key))) {
                         candidate.close();
                         continue;
                     }
@@ -98,7 +115,7 @@ public final class LanLink implements AutoCloseable {
                 return;
             }
         } catch (IOException failed) {
-            disconnect();
+            disconnect(Ending.LOST);
         }
     }
 
@@ -114,13 +131,14 @@ public final class LanLink implements AutoCloseable {
             DataOutputStream response = new DataOutputStream(candidate.getOutputStream());
             writeFrame(response, HELLO + invite.accessKey());
             String hello = readFrame(input);
-            if (!hello.startsWith(HELLO)) {
-                throw new IOException("Unknown chess protocol");
+            if (!hello.startsWith(HELLO) || hello.equals(HELLO + "VERSION")) {
+                disconnect(hello.startsWith(FAMILY) ? Ending.OTHER_VERSION : Ending.LOST);
+                return;
             }
             UUID id = UUID.fromString(hello.substring(HELLO.length()));
             exchange(candidate, input, response, id);
         } catch (IOException | IllegalArgumentException failed) {
-            disconnect();
+            disconnect(Ending.LOST);
         }
     }
 
@@ -147,8 +165,9 @@ public final class LanLink implements AutoCloseable {
         }
         while (!closed) {
             String message = readFrame(input);
+            long receivedAt = System.nanoTime();
             if (!message.equals(PING)) {
-                events.execute(() -> listener.received(message));
+                events.execute(() -> listener.received(message, receivedAt));
             }
         }
     }
@@ -177,10 +196,19 @@ public final class LanLink implements AutoCloseable {
         output.flush();
     }
 
-    private synchronized void disconnect() {
+    private synchronized void disconnect(Ending ending) {
         if (!closed) {
             close();
-            events.execute(listener::disconnected);
+            events.execute(() -> listener.disconnected(ending));
+        }
+    }
+
+    /** Закрыть после отправки уже поставленных в очередь сообщений, например отказа. */
+    public void finish() {
+        try {
+            writer.execute(this::close);
+        } catch (RejectedExecutionException alreadyClosed) {
+            close();
         }
     }
 

@@ -19,12 +19,17 @@ import java.util.concurrent.Executor;
  * Один и тот же класс работает на доске за одним ПК, у создателя прямой сетевой
  * партии и на сервере клуба. Время команды передаётся моментом приёма at,
  * который берётся до тяжёлых проверок. Время, присланное клиентом, не используется.
+ *
+ * Копия у второго окна (mirror) применяет только подтверждённые ведущим события.
+ * Её часы показывают остатки ведущего и плавно убывают между сверками,
+ * но сами ничего не решают: копия не объявляет итог по времени.
  */
 public final class Match {
     public final Game game;
     private final TimeControl control;
     private ChessClock clock;
     private final TimeSource time;
+    private final boolean mirror;
     private Color offering;
     private boolean started;
     private boolean paused;
@@ -41,12 +46,23 @@ public final class Match {
     }
 
     public Match(Game game, TimeControl control, TimeSource time) {
+        this(game, control, time, false);
+    }
+
+    private Match(Game game, TimeControl control, TimeSource time, boolean mirror) {
+        this.mirror = mirror;
         this.game = Objects.requireNonNull(game);
         this.control = Objects.requireNonNull(control);
         this.time = Objects.requireNonNull(time);
         clock = new ChessClock(control);
     }
 
+    /** Копия партии у второго окна. Часы принимает от ведущего через adopt. */
+    public static Match mirror(TimeControl control, TimeSource time) {
+        return new Match(new Game(), control, time, true);
+    }
+
+    public boolean mirror() { return mirror; }
     public TimeControl control() { return control; }
     public TimeSource time() { return time; }
     public boolean timed() { return control.timed(); }
@@ -68,10 +84,24 @@ public final class Match {
     public boolean start(long now) {
         if (started) return false;
         started = true;
-        if (control.timed() && !game.finished()) clock.start(game.turn(), now);
+        if (control.timed() && !mirror && !game.finished()) clock.start(game.turn(), now);
         handover = now;
         event++;
         return true;
+    }
+
+    /** Копия: остатки и очередь из подтверждённого события, отсчёт от момента приёма. */
+    public void adopt(long whiteMillis, long blackMillis, Color running, long receivedAt) {
+        if (!mirror) throw new IllegalStateException("Ведущий сам ведёт часы.");
+        clock.adopt(whiteMillis, blackMillis, game.finished() ? null : running, receivedAt);
+    }
+
+    /** Копия: ведущий зафиксировал итог по времени. */
+    public boolean applyFlag(Color loser) {
+        if (!mirror) throw new IllegalStateException("Итог по времени решает ведущий.");
+        boolean finished = game.flagFall(loser);
+        syncFinish();
+        return finished;
     }
 
     public boolean start() {
@@ -141,7 +171,7 @@ public final class Match {
     /** Когда у идущей стороны закончится время. Long.MAX_VALUE — если часы стоят. */
     public long deadline() {
         syncFinish();
-        return control.timed() && clock.running() != null ? clock.deadline() : Long.MAX_VALUE;
+        return control.timed() && !mirror && clock.running() != null ? clock.deadline() : Long.MAX_VALUE;
     }
 
     /**
@@ -149,6 +179,7 @@ public final class Match {
      * Уже наступившая развязка, например найденная фоном мёртвая позиция, сохраняет силу.
      */
     public boolean checkFlag(long now) {
+        if (mirror) return false;
         syncFinish();
         if (game.finished() || !clock.expired(now)) return false;
         game.settlePosition();
@@ -171,7 +202,7 @@ public final class Match {
             syncFinish();
             return result;
         }
-        if (control.timed()) {
+        if (control.timed() && !mirror) {
             clock.stop(at);
             clock.addIncrement(side);
         }
@@ -183,7 +214,7 @@ public final class Match {
         } else {
             // Передаём ход после проверки позиции. Время проверки не списываем ни с кого.
             long now = Math.max(at, time.nanos());
-            if (control.timed()) clock.start(game.turn(), now);
+            if (control.timed() && !mirror) clock.start(game.turn(), now);
             handover = now;
         }
         return Game.MoveResult.MOVED;

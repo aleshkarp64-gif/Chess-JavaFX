@@ -73,6 +73,7 @@ final class GameSetupView extends VBox {
     void edit(Mode mode, String place, Choice initial, Consumer<Choice> submit, Runnable goBack,
               BooleanSupplier replaceWarning) {
         context.setText(place);
+        heading.setText("Настройка партии");
         onBack = goBack;
         onEscape = goBack;
 
@@ -251,6 +252,7 @@ final class GameSetupView extends VBox {
     void review(String place, TimeControl control, String colorText, boolean rated,
                 Runnable accept, Runnable decline) {
         context.setText(place);
+        heading.setText("Приглашение в партию");
         onBack = decline;
         onEscape = decline;
         Label title = new Label(control.timed() ? control.category() + " · " + control.label() : "Без времени");

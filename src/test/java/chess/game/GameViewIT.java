@@ -117,11 +117,16 @@ class GameViewIT {
             onFxThread(() -> {
                 press(white, "open-network");
                 press(white, "host-game");
+                press(white, "create-game");
                 String code = ((TextField) white.lookup("#host-code")).getText();
                 InviteCode invite = InviteCode.parse(code);
+                assertTrue(text(white, "lan-conditions").contains("Без времени"));
                 press(black, "open-network");
                 press(black, "join-game");
                 assertTrue(text(black, "lan-feedback").contains("полный код"));
+                ((TextField) black.lookup("#join-code")).setText("wKgBFMOLEjSrzQ");
+                press(black, "join-game");
+                assertTrue(text(black, "lan-feedback").contains("другой версии"));
                 String wrongCode = new InviteCode(invite.address(), invite.port(), invite.key() ^ 1).encode();
                 ((TextField) black.lookup("#join-code")).setText(wrongCode);
                 press(black, "join-game");
@@ -132,10 +137,17 @@ class GameViewIT {
                 ((TextField) black.lookup("#join-code")).setText(((TextField) white.lookup("#host-code")).getText());
                 press(black, "join-game");
             });
-            awaitFx(() -> white.lookup("#network-status") != null && black.lookup("#network-status") != null);
+            awaitFx(() -> black.lookup("#accept-offer") != null);
             onFxThread(() -> {
-                assertTrue(text(white, "network-status").contains("за белых"));
-                assertTrue(text(black, "network-status").contains("за чёрных"));
+                assertEquals("Без времени", text(black, "setup-summary-title"));
+                assertEquals("Ты играешь чёрными", text(black, "setup-color"));
+                press(black, "accept-offer");
+            });
+            awaitFx(() -> white.lookup("#network-status") != null && black.lookup("#network-status") != null
+                    && text(black, "network-status").contains("чёрными"));
+            onFxThread(() -> {
+                assertTrue(text(white, "network-status").contains("белыми"));
+                assertEquals("Без времени · Без рейтинга", text(black, "game-mode"));
                 choose(black, "f2 f3");
                 assertEquals(0, moveCount(black));
                 choose(white, "f2 f3");
@@ -146,7 +158,7 @@ class GameViewIT {
             onFxThread(() -> choose(white, "g2 g4"));
             awaitFx(() -> moveCount(black) == 3);
             onFxThread(() -> choose(black, "d8 h4"));
-            awaitFx(() -> text(white, "turn-label").equals("Победа чёрных"));
+            awaitFx(() -> text(white, "turn-label").equals("Победа чёрных") && black.lookup("#rematch") != null);
             onFxThread(() -> {
                 assertEquals("Победа чёрных", text(black, "turn-label"));
                 assertEquals(4, moveCount(white));
@@ -154,34 +166,114 @@ class GameViewIT {
                 press(white, "open-history");
                 assertEquals(1, ((TableView<?>) white.lookup("#game-history")).getItems().size());
                 press(white, "back-to-game");
-                press(white, "new-game");
+                press(white, "rematch");
             });
-            awaitFx(() -> moveCount(black) == 0);
-            onFxThread(() -> choose(white, "e2 e4"));
-            awaitFx(() -> moveCount(black) == 1);
-            onFxThread(() -> drag(black, "e7", "e5"));
-            awaitFx(() -> moveCount(white) == 2);
-            onFxThread(() -> press(white, "offer"));
-            awaitFx(() -> black.lookup("#decline-draw") != null);
-            onFxThread(() -> press(black, "decline-draw"));
-            awaitFx(() -> white.lookup("#offer") != null && !white.lookup("#offer").isDisabled());
-            onFxThread(() -> press(white, "offer"));
-            awaitFx(() -> black.lookup("#accept-draw") != null);
-            onFxThread(() -> press(black, "accept-draw"));
-            awaitFx(() -> text(white, "turn-label").equals("Ничья"));
-            onFxThread(() -> press(white, "new-game"));
-            awaitFx(() -> moveCount(black) == 0);
+            awaitFx(() -> black.lookup("#accept-rematch") != null);
+            onFxThread(() -> {
+                assertTrue(text(black, "rematch-note").contains("теперь ты играешь белыми"));
+                press(black, "accept-rematch");
+            });
+            // После реванша цвета поменялись: окно создателя играет чёрными.
+            awaitFx(() -> moveCount(black) == 0 && text(white, "network-status").contains("чёрными")
+                    && text(black, "network-status").contains("белыми"));
+            onFxThread(() -> choose(black, "e2 e4"));
+            awaitFx(() -> moveCount(white) == 1);
+            onFxThread(() -> drag(white, "e7", "e5"));
+            awaitFx(() -> moveCount(black) == 2);
+            onFxThread(() -> press(black, "offer"));
+            awaitFx(() -> white.lookup("#decline-draw") != null);
+            onFxThread(() -> press(white, "decline-draw"));
+            awaitFx(() -> black.lookup("#offer") != null && !black.lookup("#offer").isDisabled());
+            onFxThread(() -> press(black, "offer"));
+            awaitFx(() -> white.lookup("#accept-draw") != null);
+            onFxThread(() -> press(white, "accept-draw"));
+            awaitFx(() -> text(black, "turn-label").equals("Ничья") && text(white, "turn-label").equals("Ничья"));
+            awaitFx(() -> {
+                try {
+                    return new chess.storage.GameRepository(database).history().size() == 2;
+                } catch (Exception failure) {
+                    return false;
+                }
+            });
             onFxThread(() -> press(black, "leave-network"));
             awaitFx(() -> text(white, "network-status").contains("прервалась"));
             onFxThread(() -> {
+                assertNull(white.lookup("#rematch"), "без связи реванша нет");
                 choose(white, "e2 e4");
-                assertEquals(0, moveCount(white));
+                assertEquals(2, moveCount(white));
                 press(white, "leave-network");
                 press(white, "open-local");
                 press(white, "start-game");
                 choose(white, "e2 e4");
                 assertEquals(1, moveCount(white));
             });
+        } finally {
+            onFxThread(() -> {
+                stages[0].close();
+                stages[1].close();
+            });
+        }
+    }
+
+    @Test
+    void lanCreatorPlaysBlackAndBothSeeOneTimeout() throws Exception {
+        Stage[] stages = new Stage[2];
+        Path database = folder.resolve("lan-time.sqlite");
+        onFxThread(() -> {
+            stages[0] = openApp(database);
+            stages[1] = openApp(database);
+        });
+        Scene creator = stages[0].getScene();
+        Scene guest = stages[1].getScene();
+        try {
+            onFxThread(() -> {
+                press(creator, "open-network");
+                press(creator, "host-game");
+                toggle(creator, "tc-custom");
+                fill(creator, "custom-minutes", "0");
+                fill(creator, "custom-seconds", "10");
+                fill(creator, "custom-increment", "0");
+                toggle(creator, "color-BLACK");
+                press(creator, "create-game");
+                press(guest, "open-network");
+                fill(guest, "join-code", ((TextField) creator.lookup("#host-code")).getText());
+                press(guest, "join-game");
+            });
+            awaitFx(() -> guest.lookup("#accept-offer") != null);
+            onFxThread(() -> {
+                assertEquals("Пуля · 0:10+0", text(guest, "setup-summary-title"));
+                assertEquals("Ты играешь белыми", text(guest, "setup-color"));
+                snapshot(guest, "lan-offer");
+                press(guest, "accept-offer");
+            });
+            awaitFx(() -> creator.lookup("#white-clock") != null && guest.lookup("#white-clock") != null
+                    && creator.lookup("#white-clock").getPseudoClassStates().contains(PseudoClass.getPseudoClass("active")));
+            onFxThread(() -> {
+                assertTrue(creator.lookup("#a1").localToScene(0, 0).getY() < creator.lookup("#h8").localToScene(0, 0).getY(),
+                        "у создателя снизу чёрные");
+                assertTrue(guest.lookup("#a1").localToScene(0, 0).getY() > guest.lookup("#h8").localToScene(0, 0).getY());
+            });
+            awaitFx(() -> text(guest, "turn-label").equals("Победа чёрных")
+                    && text(creator, "turn-label").equals("Победа чёрных"), 25);
+            onFxThread(() -> {
+                assertTrue(text(guest, "move-feedback").contains("У белых закончилось время"));
+                assertEquals("00:00,0", text(guest, "white-clock-text"));
+                snapshot(creator, "lan-timeout");
+            });
+            awaitFx(() -> {
+                try {
+                    var rows = new chess.storage.GameRepository(database).history();
+                    return rows.size() == 1 && rows.getFirst().reason() == EndReason.TIMEOUT;
+                } catch (Exception failure) {
+                    return false;
+                }
+            });
+            onFxThread(() -> press(guest, "rematch"));
+            awaitFx(() -> creator.lookup("#accept-rematch") != null);
+            onFxThread(() -> press(creator, "accept-rematch"));
+            awaitFx(() -> text(creator, "network-status").contains("белыми")
+                    && text(guest, "network-status").contains("чёрными"));
+            onFxThread(() -> assertEquals("00:10", text(creator, "white-clock-text")));
         } finally {
             onFxThread(() -> {
                 stages[0].close();
@@ -388,7 +480,11 @@ class GameViewIT {
     }
 
     private static void awaitFx(BooleanSupplier condition) throws Exception {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+        awaitFx(condition, 8);
+    }
+
+    private static void awaitFx(BooleanSupplier condition, int seconds) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
         do {
             FutureTask<Boolean> check = new FutureTask<>(condition::getAsBoolean);
             Platform.runLater(check);
