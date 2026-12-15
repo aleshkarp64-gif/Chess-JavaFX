@@ -113,6 +113,8 @@ final class HistoryView extends VBox {
             case FIFTY_MOVES -> "Правило 50 ходов";
             case FIVEFOLD_REPETITION -> "Пятикратное повторение позиции";
             case SEVENTY_FIVE_MOVES -> "Правило 75 ходов";
+            case TIMEOUT -> "Закончилось время";
+            case TIMEOUT_NO_MATE -> "Закончилось время, мат невозможен";
         };
     }
 }

@@ -371,11 +371,18 @@ public final class GameView extends HBox {
                 case FIFTY_MOVES -> "Заявлена ничья по правилу 50 ходов.";
                 case FIVEFOLD_REPETITION -> "Пятикратное повторение позиции.";
                 case SEVENTY_FIVE_MOVES -> "Правило 75 ходов без взятия и движения пешек.";
+                case TIMEOUT -> timeoutText(game.winner().opposite()) + ".";
+                case TIMEOUT_NO_MATE -> timeoutText(game.turn()) + ". "
+                        + (game.turn() == Piece.Color.WHITE ? "Чёрным" : "Белым") + " мат невозможен.";
             });
         } else {
             String turn = game.turn() == Piece.Color.WHITE ? "Ход белых" : "Ход чёрных";
             turnLabel.setText(turn + (game.inCheck() ? " · Шах" : ""));
         }
+    }
+
+    static String timeoutText(Piece.Color loser) {
+        return loser == Piece.Color.WHITE ? "У белых закончилось время" : "У чёрных закончилось время";
     }
 
     static String resultLabel(Piece.Color winner) {

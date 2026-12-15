@@ -171,7 +171,8 @@ public final class Game {
         if (analysis == null) return;
         boolean dead = analysis.join();
         analysis = null;
-        if (dead) {
+        // Итог, зафиксированный раньше (например, по времени), фоновая проверка не меняет.
+        if (dead && !finished()) {
             finish(EndReason.DEAD_POSITION, null, null);
             onDeadPosition.run();
         }
@@ -187,6 +188,24 @@ public final class Game {
             finish(EndReason.RESIGNATION, opponent, null);
         } else {
             finish(EndReason.RESIGNATION_NO_MATE, null, null);
+        }
+        return true;
+    }
+
+    /**
+     * У стороны loser закончилось время. Соперник побеждает, если ему возможен мат хотя бы
+     * при одной последовательности ходов, иначе ничья. Уже наступивший итог сохраняет силу.
+     */
+    public boolean flagFall(Color loser) {
+        settlePosition();
+        if (finished()) {
+            return false;
+        }
+        Color opponent = loser.opposite();
+        if (MateSearch.canMate(position, opponent)) {
+            finish(EndReason.TIMEOUT, opponent, null);
+        } else {
+            finish(EndReason.TIMEOUT_NO_MATE, null, null);
         }
         return true;
     }

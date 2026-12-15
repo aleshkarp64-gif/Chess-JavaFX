@@ -35,6 +35,7 @@ final class LanGame {
         this.link = link;
         this.id = id;
         player = host ? Color.WHITE : Color.BLACK;
+        match.start();
         club = null;
         opponent = null;
         nick = null;
@@ -49,6 +50,7 @@ final class LanGame {
         this.rating = rating;
         this.club = club;
         link = null;
+        match.start();
     }
 
     String playerName(Color side) {
@@ -160,7 +162,8 @@ final class LanGame {
             return;
         }
         id = next;
-        game.newGame();
+        match.reset();
+        match.start();
     }
 
     Optional<CompletedGame> completedGame() {

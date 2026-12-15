@@ -221,6 +221,7 @@ public final class ClubServer implements AutoCloseable {
         Table(Session white, Session black) {
             this.white = white;
             this.black = black;
+            match.start();
         }
 
         void play(Session user, String action) throws SQLException {
