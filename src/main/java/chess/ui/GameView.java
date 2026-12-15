@@ -75,6 +75,7 @@ public final class GameView extends HBox {
     private int shownMoves = -1;
     private boolean shownPaused;
     private boolean shownVerdict;
+    private boolean shownFinished;
     private UUID reportedResult;
 
     /** Отдельная доска без часов. Используется в проверках и замерах. */
@@ -477,8 +478,24 @@ public final class GameView extends HBox {
             history.scrollTo(moves.size() - 1);
         }
         showPause();
+        if (game.finished() && !shownFinished) board.cancelDrag();
+        shownFinished = game.finished();
         if (match.timed()) tick();
         armDeadline();
+    }
+
+    boolean finished() {
+        return game.finished();
+    }
+
+    /** Строка для экрана истории, пока сетевая партия идёт: очередь и оба остатка. */
+    String liveSummary() {
+        long now = time.nanos();
+        String turn = game.turn() == Piece.Color.WHITE ? "ход белых" : "ход чёрных";
+        if (!match.timed()) return "Сетевая партия идёт · " + turn;
+        return "Сетевая партия идёт · " + turn + " · белые "
+                + ClockText.format(match.remaining(Piece.Color.WHITE, now)) + " · чёрные "
+                + ClockText.format(match.remaining(Piece.Color.BLACK, now));
     }
 
     private void showPause() {

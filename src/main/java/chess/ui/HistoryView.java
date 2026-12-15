@@ -36,6 +36,15 @@ final class HistoryView extends VBox {
     private final Label placeholder = new Label();
     private final Button reload = new Button("Повторить загрузку");
     private final Label details = new Label();
+    private final Label live = new Label();
+    private java.util.function.Supplier<String> liveGame;
+    private final javafx.animation.AnimationTimer liveClock = new javafx.animation.AnimationTimer() {
+        @Override
+        public void handle(long now) {
+            String text = liveGame == null ? "" : liveGame.get();
+            if (!text.equals(live.getText())) live.setText(text);
+        }
+    };
 
     HistoryView(GameRepository repository, Runnable goBack) {
         super(18);
@@ -78,7 +87,23 @@ final class HistoryView extends VBox {
         details.setMinHeight(USE_PREF_SIZE);
         table.getSelectionModel().selectedItemProperty().addListener((value, before, game) -> describe(game));
         describe(null);
-        getChildren().addAll(header, table, details);
+        live.setId("history-live");
+        live.getStyleClass().add("network-status");
+        live.managedProperty().bind(live.textProperty().isNotEmpty());
+        live.visibleProperty().bind(live.textProperty().isNotEmpty());
+        sceneProperty().addListener((value, before, scene) -> {
+            if (scene != null && liveGame != null) liveClock.start();
+            else liveClock.stop();
+        });
+        getChildren().addAll(header, live, table, details);
+    }
+
+    /** Во время сетевой партии история показывает текущие часы и путь назад к доске. */
+    void watch(java.util.function.Supplier<String> game) {
+        liveGame = game;
+        live.setText(game == null ? "" : game.get());
+        if (game == null) liveClock.stop();
+        else if (getScene() != null) liveClock.start();
     }
 
     /** Полные остатки — в строке под таблицей для выбранной партии. */

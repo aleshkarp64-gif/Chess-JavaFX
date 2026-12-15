@@ -252,7 +252,11 @@ class GameViewIT {
                 assertTrue(creator.lookup("#a1").localToScene(0, 0).getY() < creator.lookup("#h8").localToScene(0, 0).getY(),
                         "у создателя снизу чёрные");
                 assertTrue(guest.lookup("#a1").localToScene(0, 0).getY() > guest.lookup("#h8").localToScene(0, 0).getY());
+                press(creator, "open-history");
             });
+            awaitFx(() -> creator.lookup("#history-live") != null
+                    && text(creator, "history-live").contains("Сетевая партия идёт · ход белых · белые 00:0"));
+            onFxThread(() -> snapshot(creator, "lan-history"));
             awaitFx(() -> text(guest, "turn-label").equals("Победа чёрных")
                     && text(creator, "turn-label").equals("Победа чёрных"), 25);
             onFxThread(() -> {
@@ -1165,8 +1169,18 @@ class GameViewIT {
             assertEquals("00:09,9", text(s, "black-clock-text"));
             press(s, "resume");
             assertEquals(2, board.warnings, "пауза не повторяет сигнал");
+            var cell = s.lookup("#e7");
+            var from = cell.localToScene(32, 32);
+            var to = s.lookup("#e5").localToScene(32, 32);
+            for (var type : java.util.List.of(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_DRAGGED)) {
+                var point = type == MouseEvent.MOUSE_PRESSED ? from : to;
+                cell.fireEvent(new MouseEvent(type, point.getX(), point.getY(), 0, 0, MouseButton.PRIMARY, 1,
+                        false, false, false, false, true, false, false, false, false, false, null));
+            }
+            assertNotEquals(0, s.lookup("#e7 .piece").getTranslateY(), "фигура в руке");
             board.ms(9_900);
             board.refresh();
+            assertEquals(0, s.lookup("#e7 .piece").getTranslateY(), "при итоге перенос отменён");
             assertEquals("Победа белых", text(s, "turn-label"));
             assertTrue(text(s, "move-feedback").contains("У чёрных закончилось время"));
             assertEquals("00:00,0", text(s, "black-clock-text"));

@@ -111,7 +111,8 @@ final class LanSession implements LanLink.Listener, LanGame.Rematches {
             protocolError();
             return;
         }
-        screen.update();
+        // Сверка меняет только часы: их обновит таймер экрана, выбор фигуры и подсказки остаются.
+        if (!parts[0].equals("SYNC")) screen.update();
     }
 
     private boolean fromGuest(String[] parts, String message, long receivedAt) {

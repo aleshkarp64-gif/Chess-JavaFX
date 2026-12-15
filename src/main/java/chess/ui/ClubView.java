@@ -218,6 +218,8 @@ final class ClubView extends VBox {
                     if (!game.receive(fields, at)) {
                         game.abort("Связь прервалась: окна по-разному поняли партию");
                         client.send("LEAVE");
+                    } else if (fields[0].equals("SYNC")) {
+                        return; // Только часы: экран партии не перерисовываем.
                     }
                     update.run();
                 }

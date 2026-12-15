@@ -142,6 +142,10 @@ class LanProtocolTest {
         deliver();
         visitor.received(event, now.get());
         visitor.received(event.replace(white.id.toString(), UUID.randomUUID().toString()), now.get());
+        int updates = guest.updates;
+        visitor.received("SYNC " + white.id + " 1 178000 180000 BLACK", now.get());
+        assertEquals(updates, guest.updates, "сверка не перерисовывает экран партии");
+        assertEquals(at(178_000), black.match().remaining(Color.WHITE, now.get()));
         assertEquals(1, black.game.moves().size(), "повтор и чужая партия не меняют позицию");
         assertTrue(black.connected());
 

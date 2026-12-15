@@ -101,6 +101,11 @@ final class BoardView extends GridPane {
         }
     }
 
+    /** Итог наступил во время переноса: фигура возвращается на место. */
+    void cancelDrag() {
+        drag.cancel();
+    }
+
     StackPane cell(Square address) {
         return squares[address.row()][address.column()];
     }

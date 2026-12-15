@@ -108,7 +108,13 @@ public final class ChessApp extends Application {
     }
 
     private void updateGame() {
-        if (gameView != null) gameView.afterAction();
+        if (gameView == null) return;
+        gameView.afterAction();
+        // Сетевая партия закончилась, пока открыта история: возвращаем к итогу.
+        if (gameView != localView && gameView.finished() && window.getChildren().contains(historyView)
+                && !historyFromMenu) {
+            returnToGame();
+        }
     }
 
     private void onCompleted(CompletedGame game) {
@@ -133,6 +139,9 @@ public final class ChessApp extends Application {
         // За одним ПК уход с активной доски ставит партию на паузу. Сетевые часы идут.
         if (!historyFromMenu && gameView == localView && localView != null) localView.pauseForLeaving();
         historyView.fromMenu(historyFromMenu);
+        GameView network = !historyFromMenu && gameView != null && gameView != localView && !gameView.finished()
+                ? gameView : null;
+        historyView.watch(network == null ? null : network::liveSummary);
         window.getChildren().setAll(historyView);
         historyView.reload();
         historyView.focusBackButton();
