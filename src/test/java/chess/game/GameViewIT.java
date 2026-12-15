@@ -425,7 +425,11 @@ class GameViewIT {
                 TableView<?> table = (TableView<?>) scene.lookup("#game-history");
                 assertEquals(1, table.getItems().size());
                 assertEquals("Победа белых", table.getColumns().get(1).getCellData(0));
-                assertEquals("Мат", table.getColumns().get(2).getCellData(0));
+                assertEquals("Без времени", table.getColumns().get(2).getCellData(0));
+                assertEquals("Мат", table.getColumns().get(3).getCellData(0));
+                assertEquals("Выбери партию, чтобы увидеть остаток времени.", text(scene, "history-details"));
+                table.getSelectionModel().select(0);
+                assertEquals("Партия без времени.", text(scene, "history-details"));
                 press(scene, "back-to-game");
                 press(scene, "new-game");
                 press(scene, "start-game");
@@ -469,9 +473,9 @@ class GameViewIT {
                     TableView<?> table = (TableView<?>) scene.lookup("#game-history");
                     assertEquals(2, table.getItems().size());
                     assertEquals("Ничья", table.getColumns().get(1).getCellData(0));
-                    assertEquals("Соглашение игроков", table.getColumns().get(2).getCellData(0));
+                    assertEquals("Соглашение игроков", table.getColumns().get(3).getCellData(0));
                     assertEquals("Победа чёрных", table.getColumns().get(1).getCellData(1));
-                    assertEquals("Мат", table.getColumns().get(2).getCellData(1));
+                    assertEquals("Мат", table.getColumns().get(3).getCellData(1));
                     assertTrue(table.getColumns().getFirst().getCellData(0).toString()
                             .matches("\\d{2}\\.\\d{2}\\.\\d{4} \\d{2}:\\d{2}:\\d{2}"));
                     press(scene, "back-to-game");
@@ -507,7 +511,7 @@ class GameViewIT {
                 press(scene, "open-history");
                 TableView<?> table = (TableView<?>) scene.lookup("#game-history");
                 assertEquals(1, table.getItems().size());
-                assertEquals("Мат", table.getColumns().get(2).getCellData(0));
+                assertEquals("Мат", table.getColumns().get(3).getCellData(0));
             } finally {
                 stage.close();
             }
@@ -1109,6 +1113,12 @@ class GameViewIT {
                 press(scene, "rematch");
                 assertTrue(scene.lookup("#a1").localToScene(0, 0).getY() > scene.lookup("#h8").localToScene(0, 0).getY());
                 assertEquals(2, new chess.storage.GameRepository(folder.resolve("rematch/history.sqlite")).history().size());
+                press(scene, "open-history");
+                TableView<?> table = (TableView<?>) scene.lookup("#game-history");
+                assertEquals("1+0", table.getColumns().get(2).getCellData(0));
+                table.getSelectionModel().select(0);
+                assertTrue(text(scene, "history-details").startsWith("Контроль 1+0 · осталось у белых"));
+                snapshot(scene, "history");
             } finally {
                 stage.close();
             }

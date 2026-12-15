@@ -18,3 +18,14 @@ CREATE TABLE IF NOT EXISTS game_moves (
     en_passant INTEGER NOT NULL CHECK (en_passant IN (0, 1)),
     PRIMARY KEY (game_id, ply)
 );
+
+-- С версии 1.5.0. Отдельная таблица добавляется к базе 1.4.1 без изменения старых строк.
+-- Нет строки — условия неизвестны (старая запись). timed = 0 — партия «Без времени».
+CREATE TABLE IF NOT EXISTS game_clocks (
+    game_id TEXT NOT NULL PRIMARY KEY REFERENCES games(id),
+    timed INTEGER NOT NULL CHECK (timed IN (0, 1)),
+    initial_ms INTEGER NOT NULL CHECK (initial_ms >= 0),
+    increment_ms INTEGER NOT NULL CHECK (increment_ms >= 0),
+    white_left_ms INTEGER NOT NULL CHECK (white_left_ms >= 0),
+    black_left_ms INTEGER NOT NULL CHECK (black_left_ms >= 0)
+);

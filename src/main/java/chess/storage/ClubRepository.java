@@ -165,7 +165,7 @@ public final class ClubRepository {
         }
     }
 
-    /** Запись результата и оба изменения Elo либо сохраняются вместе, либо откатываются. */
+    /** Запись результата, часов и оба изменения Elo либо сохраняются вместе, либо откатываются. */
     public Score finish(UUID id, long white, long black, CompletedGame game) throws SQLException {
         try (var db = open()) {
             db.setAutoCommit(false);
@@ -187,6 +187,20 @@ public final class ClubRepository {
                     insert.setString(8, game.result());
                     insert.setString(9, game.reason().name());
                     insert.executeUpdate();
+                }
+                if (game.control() != null) {
+                    try (var clock = db.prepareStatement("""
+                            INSERT INTO rated_game_clocks(game_id,timed,initial_ms,increment_ms,
+                                white_left_ms,black_left_ms) VALUES(?,?,?,?,?,?)
+                            """)) {
+                        clock.setString(1, id.toString());
+                        clock.setBoolean(2, game.control().timed());
+                        clock.setLong(3, game.control().initialMillis());
+                        clock.setLong(4, game.control().incrementMillis());
+                        clock.setLong(5, game.whiteLeftMillis());
+                        clock.setLong(6, game.blackLeftMillis());
+                        clock.executeUpdate();
+                    }
                 }
                 try (var update = db.prepareStatement("UPDATE players SET elo=elo+? WHERE id=?")) {
                     update.setInt(1, delta);

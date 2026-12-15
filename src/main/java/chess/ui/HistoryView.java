@@ -1,6 +1,8 @@
 package chess.ui;
 
+import chess.game.ClockText;
 import chess.game.EndReason;
+import chess.game.TimeControl;
 import chess.storage.GameRepository;
 import chess.storage.GameRepository.Summary;
 import javafx.beans.property.ReadOnlyStringWrapper;
@@ -33,6 +35,7 @@ final class HistoryView extends VBox {
     private final Button back = new Button("К доске");
     private final Label placeholder = new Label();
     private final Button reload = new Button("Повторить загрузку");
+    private final Label details = new Label();
 
     HistoryView(GameRepository repository, Runnable goBack) {
         super(18);
@@ -54,9 +57,10 @@ final class HistoryView extends VBox {
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         table.setFixedCellSize(44);
         table.getColumns().addAll(List.of(
-                column("Дата и время", 200, game -> DATE.format(game.finishedAt())),
-                column("Результат", 188, game -> GameView.resultLabel(game.winner())),
-                column("Причина окончания", 390, game -> reasonLabel(game.reason()))));
+                column("Дата и время", 196, game -> DATE.format(game.finishedAt())),
+                column("Результат", 160, game -> GameView.resultLabel(game.winner())),
+                column("Контроль", 112, game -> controlLabel(game.control())),
+                column("Причина окончания", 310, game -> reasonLabel(game.reason()))));
         VBox.setVgrow(table, Priority.ALWAYS);
 
         placeholder.setId("history-placeholder");
@@ -68,7 +72,33 @@ final class HistoryView extends VBox {
         empty.setAlignment(Pos.CENTER);
         table.setPlaceholder(empty);
 
-        getChildren().addAll(header, table);
+        details.setId("history-details");
+        details.getStyleClass().add("move-feedback");
+        details.setWrapText(true);
+        details.setMinHeight(USE_PREF_SIZE);
+        table.getSelectionModel().selectedItemProperty().addListener((value, before, game) -> describe(game));
+        describe(null);
+        getChildren().addAll(header, table, details);
+    }
+
+    /** Полные остатки — в строке под таблицей для выбранной партии. */
+    private void describe(Summary game) {
+        if (game == null) {
+            details.setText("Выбери партию, чтобы увидеть остаток времени.");
+        } else if (game.control() == null) {
+            details.setText("Условия времени не сохранились: партия записана до версии 1.5.0.");
+        } else if (!game.control().timed()) {
+            details.setText("Партия без времени.");
+        } else {
+            details.setText("Контроль " + game.control().label() + " · осталось у белых "
+                    + ClockText.format(game.whiteLeftMillis() * 1_000_000) + ", у чёрных "
+                    + ClockText.format(game.blackLeftMillis() * 1_000_000) + ".");
+        }
+    }
+
+    static String controlLabel(TimeControl control) {
+        if (control == null) return "—";
+        return control.timed() ? control.label() : "Без времени";
     }
 
     void reload() {
@@ -102,6 +132,7 @@ final class HistoryView extends VBox {
     }
 
     private static String reasonLabel(EndReason reason) {
+        if (reason == null) return "Причина из более новой версии";
         return switch (reason) {
             case CHECKMATE -> "Мат";
             case STALEMATE -> "Пат";
