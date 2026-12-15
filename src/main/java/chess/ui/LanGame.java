@@ -83,6 +83,7 @@ final class LanGame {
     }
 
     void offerDraw() {
+        game.settlePosition();
         if (canPlay() && game.canAgreeDraw()) submit("OFFER");
     }
 
@@ -120,6 +121,7 @@ final class LanGame {
 
     void receive(String message) {
         if (!connected) return;
+        game.settlePosition();
         try {
             String[] parts = message.split(" ", rated() ? 3 : 2);
             Instant time = Instant.ofEpochMilli(Long.parseLong(parts[0]));

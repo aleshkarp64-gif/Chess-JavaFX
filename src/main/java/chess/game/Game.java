@@ -10,6 +10,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 
 /** Ведёт партию. Экран выбирает ход из тех же вариантов, по которым определяются мат и пат. */
 public final class Game {
@@ -23,6 +25,9 @@ public final class Game {
     private DrawTracker draws;
     private boolean check;
     private CompletedGame completed;
+    private Executor owner;
+    private Runnable onDeadPosition;
+    private CompletableFuture<Boolean> analysis;
 
     public Game() {
         newGame();
@@ -36,7 +41,14 @@ public final class Game {
         start(initial, halfmoves);
     }
 
+    /** Только окно включает фоновую проверку. Сервер и обычные партии остаются синхронными. */
+    public void checkDeadPositionsAsync(Executor owner, Runnable onDeadPosition) {
+        this.owner = owner;
+        this.onDeadPosition = onDeadPosition;
+    }
+
     public void newGame() {
+        settlePosition();
         start(Position.initial(), 0);
     }
 
@@ -106,6 +118,7 @@ public final class Game {
     }
 
     private MoveResult validateMove(Square from, Square to, Type promotion, boolean apply) {
+        settlePosition();
         if (finished()) {
             return MoveResult.GAME_OVER;
         }
@@ -138,6 +151,14 @@ public final class Game {
         // Мат последним ходом имеет приоритет над автоматической ничьей.
         if (legal.isEmpty()) {
             finish(check ? EndReason.CHECKMATE : EndReason.STALEMATE, check ? turn().opposite() : null, null);
+        } else if (owner != null && !moves.isEmpty() && draws.automatic() == null) {
+            // В рабочий поток передаём только снимок. Итог фиксируем в потоке владельца.
+            Position snapshot = position;
+            var task = CompletableFuture.supplyAsync(() -> MateSearch.dead(snapshot));
+            analysis = task;
+            task.whenCompleteAsync((dead, failure) -> {
+                if (analysis == task) settlePosition();
+            }, owner);
         } else if (MateSearch.dead(position)) {
             finish(EndReason.DEAD_POSITION, null, null);
         } else if (draws.automatic() != null) {
@@ -145,7 +166,19 @@ public final class Game {
         }
     }
 
+    /** Барьер перед следующим действием. Запоздавший ответ от старой позиции игнорируется. */
+    public void settlePosition() {
+        if (analysis == null) return;
+        boolean dead = analysis.join();
+        analysis = null;
+        if (dead) {
+            finish(EndReason.DEAD_POSITION, null, null);
+            onDeadPosition.run();
+        }
+    }
+
     public boolean resign() {
+        settlePosition();
         if (finished()) {
             return false;
         }
@@ -164,6 +197,7 @@ public final class Game {
 
     /** Вызывается после подтверждения второго игрока. */
     public boolean agreeDraw() {
+        settlePosition();
         if (!canAgreeDraw()) {
             return false;
         }
@@ -176,6 +210,7 @@ public final class Game {
     }
 
     public boolean claimDraw() {
+        settlePosition();
         EndReason reason = availableClaim();
         if (reason == null) {
             return false;
@@ -190,6 +225,7 @@ public final class Game {
     }
 
     public boolean claimDrawBefore(Move intended) {
+        settlePosition();
         if (intended == null || !legal.contains(intended)) {
             return false;
         }

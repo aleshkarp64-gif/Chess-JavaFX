@@ -659,16 +659,67 @@ class GameViewIT {
             rated.refresh();
             assertEquals(1, rated.sounds.size());
             rated.confirm("BLACK MOVE d7 d5 -");
-            assertEquals(2, rated.sounds.size());
+            assertEquals(1, rated.sounds.size());
+            assertNotEquals(0, s.lookup("#d5 .piece").getTranslateY());
             choose(s, "e4 d5");
             assertEquals(2, rated.sounds.size());
             rated.confirm("WHITE MOVE e4 d5 -");
+            assertEquals(2, rated.sounds.size());
+            assertNotNull(s.lookup("#d5 .captured"));
+            choose(s, "a1");
+            assertNull(s.lookup("#d5 .captured"));
             assertEquals(3, rated.sounds.size());
             assertNotNull(rated.sounds.getLast().captured());
             rated.mute();
             rated.confirm("BLACK MOVE d8 d5 -");
             assertEquals(3, rated.sounds.size());
             assertEquals(4, moveCount(s));
+        });
+    }
+
+    @Test
+    void captureKeepsOtherPiecesAndChecksForDeadPosition() throws Exception {
+        Game endgame = game("7k/8/8/8/8/8/r7/K7", Piece.Color.WHITE);
+        Scene[] scene = new Scene[1];
+        onFxThread(() -> {
+            scene[0] = scene(endgame);
+            var untouched = scene[0].lookup("#h8 .piece");
+            choose(scene[0], "a1 a2");
+            assertSame(untouched, scene[0].lookup("#h8 .piece"));
+        });
+        awaitFx(() -> text(scene[0], "turn-label").equals("Ничья"));
+        onFxThread(() -> {
+            assertEquals(EndReason.DEAD_POSITION, endgame.reason());
+            assertEquals(1, endgame.moves().size());
+            press(scene[0], "new-game");
+            assertNull(scene[0].lookup(".captured"));
+            assertEquals("Ход белых", text(scene[0], "turn-label"));
+        });
+    }
+
+    @Test
+    void landingPlaysOnceAndClearsTheCapturedPiece() throws Exception {
+        var rated = new chess.ui.RatedBoard[1];
+        Scene[] scenes = new Scene[1];
+        onFxThread(() -> {
+            var board = new chess.ui.RatedBoard();
+            rated[0] = board;
+            Scene s = new Scene(board.view, 904, 652);
+            scenes[0] = s;
+            drag(s, "e2", "e4");
+            board.confirm("WHITE MOVE e2 e4 -");
+            board.confirm("BLACK MOVE d7 d5 -");
+            choose(s, "e4 d5");
+            board.confirm("WHITE MOVE e4 d5 -");
+            assertEquals(2, board.sounds.size());
+            assertNotNull(s.lookup(".captured"));
+        });
+        awaitFx(() -> scenes[0].lookup(".captured") == null);
+        onFxThread(() -> {
+            assertEquals(3, rated[0].sounds.size());
+            assertEquals(0, scenes[0].lookup("#d5 .piece").getTranslateY());
+            rated[0].refresh();
+            assertEquals(3, rated[0].sounds.size());
         });
     }
 
@@ -690,6 +741,39 @@ class GameViewIT {
             choose(castle, "e1 g1");
             assertEquals(-128, castle.lookup("#g1 .piece").getTranslateX(), 0.1);
             assertEquals(128, castle.lookup("#f1 .piece").getTranslateX(), 0.1);
+        });
+    }
+
+    @Test
+    void draggingFarOutsideDoesNotMoveTheBoardOrPlayAnEdgeMove() throws Exception {
+        onFxThread(() -> {
+            Stage stage = openApp(folder.resolve("edge.sqlite"));
+            try {
+                Scene s = stage.getScene();
+                press(s, "open-local");
+                var cell = s.lookup("#a2");
+                var origin = cell.localToScene(32, 32);
+                var outside = s.lookup("#a4").localToScene(-2000, 32);
+                for (var type : java.util.List.of(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_DRAGGED,
+                        MouseEvent.MOUSE_RELEASED)) {
+                    var p = type == MouseEvent.MOUSE_PRESSED ? origin : outside;
+                    cell.fireEvent(new MouseEvent(type, p.getX(), p.getY(), 0, 0, MouseButton.PRIMARY,
+                            1, false, false, false, false, type != MouseEvent.MOUSE_RELEASED,
+                            false, false, false, false, false, null));
+                    s.getRoot().applyCss();
+                    s.getRoot().layout();
+                    assertEquals(origin, cell.localToScene(32, 32));
+                    if (type == MouseEvent.MOUSE_DRAGGED) {
+                        assertEquals(-32, s.lookup("#a2 .piece").getTranslateX(), 0.1);
+                        assertFalse(marked(s, "a4", "drop-target"));
+                    }
+                }
+                assertEquals(0, moveCount(s));
+                drag(s, "a2", "a4");
+                assertEquals(1, moveCount(s));
+            } finally {
+                stage.close();
+            }
         });
     }
 

@@ -20,6 +20,8 @@ final class GameActions extends VBox {
     private final LanGame lan;
     private final Runnable refresh;
     private boolean confirming;
+    private boolean standardOptions;
+    private Button offer;
 
     GameActions(Game game, LanGame lan, Runnable refresh) {
         super(7);
@@ -35,6 +37,15 @@ final class GameActions extends VBox {
     }
 
     void showOptions() {
+        // В обычной локальной игре кнопки и их обработчики не меняются при каждом ходе.
+        List<Move> claims = game.claimMoves();
+        boolean standard = lan == null && !game.finished() && game.availableClaim() == null && claims.isEmpty();
+        if (standard && standardOptions && !confirming) {
+            offer.setDisable(!game.canAgreeDraw());
+            if (!offer.isDisabled()) offer.setTooltip(null);
+            return;
+        }
+        standardOptions = standard;
         confirming = false;
         getChildren().clear();
         if (lan != null && lan.canAnswer()) {
@@ -43,13 +54,12 @@ final class GameActions extends VBox {
             getChildren().add(new HBox(7, accept, button("decline-draw", "Отклонить", () -> answerDraw(false))));
         }
         if (!game.finished() && (lan == null || lan.canPlay())) {
-            List<Move> claims = game.claimMoves();
             if (game.availableClaim() != null || !claims.isEmpty()) {
                 Button claim = button("claim", "Заявить ничью", () -> chooseClaim(claims));
                 claim.getStyleClass().add("primary");
                 getChildren().add(claim);
             }
-            Button offer = button("offer", "Предложить ничью", this::offerDraw);
+            offer = button("offer", "Предложить ничью", this::offerDraw);
             offer.setDisable(!game.canAgreeDraw());
             if (offer.isDisabled()) {
                 offer.setTooltip(new Tooltip("Оба игрока должны сделать хотя бы один ход."));

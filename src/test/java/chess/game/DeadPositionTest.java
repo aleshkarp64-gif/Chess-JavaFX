@@ -34,6 +34,24 @@ class DeadPositionTest {
     }
 
     @Test
+    void lateVerdictCannotChangeANewGameOrAllowAnotherMove() throws Exception {
+        Game g = game("7k/8/8/8/8/8/r7/K7", WHITE);
+        var owner = new java.util.concurrent.LinkedBlockingQueue<Runnable>();
+        var endings = new java.util.ArrayList<EndReason>();
+        g.checkDeadPositionsAsync(owner::add, () -> endings.add(g.reason()));
+        play(g, "a1a2");
+        Runnable delayed = owner.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+        assertNotNull(delayed);
+        assertEquals(Game.MoveResult.GAME_OVER, attempt(g, "h8g8"));
+        assertEquals(java.util.List.of(DEAD_POSITION), endings);
+        g.newGame();
+        delayed.run();
+        assertFalse(g.finished());
+        assertEquals(1, endings.size());
+        assertTrue(g.moves().isEmpty());
+    }
+
+    @Test
     void lastCaptureEndsTheGame() {
         Game game = game("7k/8/8/8/8/8/r7/K7", WHITE);
         play(game, "a1a2");

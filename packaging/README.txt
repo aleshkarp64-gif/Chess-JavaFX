@@ -1,4 +1,4 @@
-ШАХМАТЫ 1.4.0
+ШАХМАТЫ 1.4.1
 Индивидуальный экзаменационный проект · Windows x64
 Два игрока за одним компьютером или по локальной сети
 
@@ -80,6 +80,8 @@ club.sql          Таблицы игроков, дружбы и рейтинг�
 source            Исходный код, тесты, Maven Wrapper и сценарий сборки
 source\README.md  Правила игры, карта исходного кода и команды сборки
 
+Звук фигур · simone_ds · chess pieces.wav · CC0 1.0
+https://freesound.org/people/simone_ds/sounds/366065/
 OpenJFX · https://github.com/openjdk/jfx
 SQLite JDBC · https://github.com/xerial/sqlite-jdbc
 Bouncy Castle · https://www.bouncycastle.org/ (лицензия внутри JAR)

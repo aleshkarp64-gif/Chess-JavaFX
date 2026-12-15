@@ -28,10 +28,15 @@ final class BoardView extends GridPane {
     private final StackPane[][] squares = new StackPane[Board.SIZE][Board.SIZE];
     private final Game game;
     private final PieceDragHandler drag;
+    private final Piece[][] displayed = new Piece[Board.SIZE][Board.SIZE];
+    private final java.util.List<Square> hints = new java.util.ArrayList<>();
+    private final boolean flipped;
+    private boolean initialized;
     final MoveAnimator animator = new MoveAnimator(this);
 
     BoardView(Game game, boolean flipped, GameView view) {
         this.game = game;
+        this.flipped = flipped;
         drag = new PieceDragHandler(this, view);
         setAlignment(Pos.CENTER);
         // Правый отступ уравновешивает подписи рядов слева.
@@ -60,6 +65,8 @@ final class BoardView extends GridPane {
     private StackPane createSquare(Square address, boolean light) {
         StackPane square = new StackPane();
         square.setPrefSize(CELL_SIZE, CELL_SIZE);
+        square.setMinSize(CELL_SIZE, CELL_SIZE);
+        square.setMaxSize(CELL_SIZE, CELL_SIZE);
         square.setId(address.toString());
         square.getStyleClass().addAll("square", light ? "square-light" : "square-dark");
         square.setAccessibleRole(AccessibleRole.BUTTON);
@@ -69,11 +76,12 @@ final class BoardView extends GridPane {
     }
 
     void markSelection(Square previous, Square selected) {
-        for (Square square : Square.ALL) {
+        for (Square square : hints) {
             StackPane cell = cell(square);
             cell.pseudoClassStateChanged(LEGAL, false);
             cell.getChildren().removeIf(Circle.class::isInstance);
         }
+        hints.clear();
         if (previous != null) cell(previous).pseudoClassStateChanged(SELECTED, false);
         if (selected != null) {
             cell(selected).pseudoClassStateChanged(SELECTED, true);
@@ -83,6 +91,10 @@ final class BoardView extends GridPane {
                 Circle hint = new Circle(capture ? 27 : 8);
                 hint.getStyleClass().addAll("move-hint", capture ? "capture-ring" : "move-dot");
                 hint.setMouseTransparent(true);
+                hint.setManaged(false);
+                hint.setCenterX(CELL_SIZE / 2.0);
+                hint.setCenterY(CELL_SIZE / 2.0);
+                hints.add(to);
                 cell(to).pseudoClassStateChanged(LEGAL, true);
                 cell(to).getChildren().add(hint);
             }
@@ -93,23 +105,40 @@ final class BoardView extends GridPane {
         return squares[address.row()][address.column()];
     }
 
+    StackPane topLeft() {
+        return flipped ? squares[0][7] : squares[7][0];
+    }
+
+    // Адрес считаем по настоящему положению курсора, даже когда рисунок зажат у края.
+    Square squareAt(javafx.geometry.Point2D cursor) {
+        StackPane corner = topLeft();
+        int column = (int) Math.floor((cursor.getX() - corner.getLayoutX()) / CELL_SIZE);
+        int row = (int) Math.floor((cursor.getY() - corner.getLayoutY()) / CELL_SIZE);
+        if (column < 0 || column >= Board.SIZE || row < 0 || row >= Board.SIZE) return null;
+        int rank = flipped ? row : Board.SIZE - 1 - row;
+        return Square.ALL.get(rank * Board.SIZE + (flipped ? Board.SIZE - 1 - column : column));
+    }
+
     void refresh(Move last) {
         drag.cancel();
         animator.finish();
         for (Square address : Square.ALL) {
-            drawPiece(address);
+            Piece piece = game.board().pieceAt(address);
+            if (!initialized || !java.util.Objects.equals(displayed[address.row()][address.column()], piece)) {
+                drawPiece(address, piece);
+                displayed[address.row()][address.column()] = piece;
+            }
             cell(address).pseudoClassStateChanged(LAST, last != null
                     && (address.equals(last.from()) || address.equals(last.to())));
-            Piece piece = game.board().pieceAt(address);
             boolean checkedKing = game.inCheck() && piece != null
                     && piece.type() == Piece.Type.KING && piece.color() == game.turn();
             squares[address.row()][address.column()].pseudoClassStateChanged(CHECK, checkedKing);
         }
+        initialized = true;
     }
 
-    private void drawPiece(Square address) {
-        StackPane square = squares[address.row()][address.column()];
-        Piece piece = game.board().pieceAt(address.column(), address.row());
+    private void drawPiece(Square address, Piece piece) {
+        StackPane square = cell(address);
         square.getChildren().clear();
         square.setAccessibleText(address.toString());
         if (piece != null) {

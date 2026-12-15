@@ -1,5 +1,6 @@
 package chess.ui;
 
+import chess.game.Board;
 import chess.game.Square;
 import javafx.css.PseudoClass;
 import javafx.geometry.Point2D;
@@ -31,7 +32,7 @@ final class PieceDragHandler {
         cell.setOnMousePressed(event -> {
             if (event.getButton() != MouseButton.PRIMARY) return;
             cancel();
-            board.animator.finish();
+            board.animator.complete();
             cell.requestFocus();
             origin = address;
             start = point(event);
@@ -43,14 +44,22 @@ final class PieceDragHandler {
                 if (start.distance(cursor) < 5 || !view.startDrag(origin)) return;
                 moving = cell.getChildren().getFirst();
                 cell.setViewOrder(-1);
+                moving.setCache(true);
+                moving.setCacheHint(javafx.scene.CacheHint.SPEED);
             }
-            moving.setTranslateX(cursor.getX() - cell.getLayoutX() - cell.getWidth() / 2);
-            moving.setTranslateY(cursor.getY() - cell.getLayoutY() - cell.getHeight() / 2);
-            highlight(squareAt(cursor));
+            // За краем курсор может уйти далеко. Саму фигуру оставляем видимой у доски.
+            double left = board.topLeft().getLayoutX();
+            double top = board.topLeft().getLayoutY();
+            double size = Board.SIZE * BoardView.CELL_SIZE;
+            double x = Math.clamp(cursor.getX(), left, left + size);
+            double y = Math.clamp(cursor.getY(), top, top + size);
+            moving.setTranslateX(x - cell.getLayoutX() - cell.getWidth() / 2);
+            moving.setTranslateY(y - cell.getLayoutY() - cell.getHeight() / 2);
+            highlight(board.squareAt(cursor));
         });
         cell.setOnMouseReleased(event -> {
             if (origin == null || event.getButton() != MouseButton.PRIMARY) return;
-            Square end = squareAt(point(event));
+            Square end = board.squareAt(point(event));
             boolean dragged = moving != null;
             double x = dragged ? moving.getTranslateX() : 0;
             double y = dragged ? moving.getTranslateY() : 0;
@@ -71,7 +80,7 @@ final class PieceDragHandler {
                 event.consume();
             } else if (event.getCode() == KeyCode.ENTER || event.getCode() == KeyCode.SPACE) {
                 cancel();
-                board.animator.finish();
+                board.animator.complete();
                 view.selectOrMove(address);
                 event.consume();
             }
@@ -82,17 +91,8 @@ final class PieceDragHandler {
         return board.sceneToLocal(event.getSceneX(), event.getSceneY());
     }
 
-    private Square squareAt(Point2D point) {
-        // Реальные границы учитывают поля координат, масштаб окна и поворот за чёрных.
-        for (Square address : Square.ALL) {
-            if (board.cell(address).getLayoutBounds().contains(board.cell(address).parentToLocal(point))) {
-                return address;
-            }
-        }
-        return null;
-    }
-
     private void highlight(Square address) {
+        if (target == address) return;
         if (target != null) board.cell(target).pseudoClassStateChanged(TARGET, false);
         target = address;
         if (target != null) board.cell(target).pseudoClassStateChanged(TARGET, true);
@@ -101,6 +101,7 @@ final class PieceDragHandler {
     void cancel() {
         highlight(null);
         if (moving != null) {
+            moving.setCache(false);
             moving.setTranslateX(0);
             moving.setTranslateY(0);
             board.cell(origin).setViewOrder(0);

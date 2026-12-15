@@ -13,16 +13,16 @@ final class SoundPlayer implements AutoCloseable {
             Thread.ofPlatform().daemon().name("chess-sound").factory());
     private Clip move;
     private Clip capture;
-    private boolean loaded;
+    SoundPlayer() {
+        audio.execute(() -> {
+            move = load("move");
+            capture = load("capture");
+        });
+    }
 
     void play(Move played) {
         if (audio.isShutdown()) return;
         audio.execute(() -> {
-            if (!loaded) {
-                move = load("move");
-                capture = load("capture");
-                loaded = true;
-            }
             Clip clip = played.captured() == null ? move : capture;
             if (clip == null) return;
             try {

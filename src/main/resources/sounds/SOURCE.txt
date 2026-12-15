@@ -1,0 +1,7 @@
+chess pieces.wav — simone_ds, 2016, Freesound #366065
+https://freesound.org/people/simone_ds/sounds/366065/
+CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+
+Запись ходов на шахматной доске. Из HQ MP3 взяты фрагменты у 2,57 с
+для move.wav и у 18,72 и 8,12 с для capture.wav. Каналы сведены в моно,
+уровни выровнены, края сглажены. Интервал двух ударов — 76 мс.

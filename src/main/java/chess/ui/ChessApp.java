@@ -62,6 +62,8 @@ public final class ChessApp extends Application {
         Rectangle2D area = Screen.getPrimary().getVisualBounds();
         double scale = Math.min(1, Math.min((area.getWidth() - 32) / 904, (area.getHeight() - 64) / 652));
         window.setPrefSize(904, 652);
+        // При выходе фигуры за край Group не должен менять размер и сдвигать всю сцену.
+        window.setClip(new javafx.scene.shape.Rectangle(904, 652));
         window.setScaleX(scale);
         window.setScaleY(scale);
         Scene scene = new Scene(new StackPane(new Group(window)), 904 * scale, 652 * scale);
@@ -72,6 +74,7 @@ public final class ChessApp extends Application {
         stage.setScene(scene);
         stage.setResizable(false);
         stage.setOnCloseRequest(event -> {
+            gameView.settlePosition();
             if (!pending.isEmpty() && !confirmExit(stage)) {
                 event.consume();
             }

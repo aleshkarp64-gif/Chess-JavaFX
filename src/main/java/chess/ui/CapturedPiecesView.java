@@ -18,6 +18,7 @@ final class CapturedPiecesView extends HBox {
     private final Piece.Color side;
     private final HBox taken = new HBox(-3);
     private final Label lead = new Label();
+    private int renderedMoves = -1;
 
     CapturedPiecesView(Piece.Color side, String name) {
         super(10);
@@ -49,6 +50,11 @@ final class CapturedPiecesView extends HBox {
 
     void refresh(List<Move> moves, int difference, boolean active) {
         pseudoClassStateChanged(PseudoClass.getPseudoClass("active"), active);
+        if (renderedMoves == moves.size()) return;
+        boolean unchanged = moves.size() == renderedMoves + 1 && !moves.isEmpty()
+                && moves.getLast().captured() == null && moves.getLast().promotion() == null;
+        renderedMoves = moves.size();
+        if (unchanged) return;
         taken.getChildren().clear();
         var captures = moves.stream().filter(m -> m.piece().color() == side && m.captured() != null)
                 .map(Move::captured).sorted(Comparator.comparing(Piece::type).reversed()).toList();

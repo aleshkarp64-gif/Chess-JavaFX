@@ -57,6 +57,7 @@ public final class GameView extends HBox {
         this.settings = settings;
         this.sound = sound;
         this.game = game;
+        game.checkDeadPositionsAsync(javafx.application.Platform::runLater, this::afterAction);
         this.lan = lan;
         this.onCompleted = onCompleted;
         actions = new GameActions(game, lan, this::afterAction);
@@ -75,6 +76,7 @@ public final class GameView extends HBox {
         networkButton.managedProperty().bind(networkButton.visibleProperty());
         if (networkAction != null) {
             networkButton.setOnAction(event -> {
+                game.settlePosition();
                 if (lan != null && lan.rated() && lan.connected() && !game.finished()) {
                     Alert alert = new Alert(Alert.AlertType.CONFIRMATION,
                             "Партия прервётся для обоих игроков. Рейтинг не изменится.",
@@ -115,6 +117,10 @@ public final class GameView extends HBox {
         table.setAlignment(Pos.CENTER);
         getChildren().addAll(table, createSidePanel());
         refresh();
+    }
+
+    void settlePosition() {
+        game.settlePosition();
     }
 
     void showSaveWarning(boolean show) {
@@ -273,15 +279,20 @@ public final class GameView extends HBox {
         // В клубе отправка, применение хода и получение Elo вызывают отдельные обновления.
         boolean newMove = shownMoves >= 0 && moves.size() == shownMoves + 1;
         if (moves.size() != shownMoves || moves.isEmpty()) {
+            if (newMove) board.animator.complete();
             board.refresh(moves.isEmpty() ? null : moves.getLast());
         }
         shownMoves = moves.size();
         markSelection(null);
         if (newMove) {
             Move last = moves.getLast();
-            if (settings.sound.get()) sound.accept(last);
+            Runnable impact = () -> {
+                if (settings.sound.get()) sound.accept(last);
+            };
             if (animateMoves() && getScene() != null) {
-                board.animator.play(last, last.to().equals(draggedTo));
+                board.animator.play(last, last.to().equals(draggedTo), impact);
+            } else {
+                impact.run();
             }
             draggedTo = null;
         } else if (lan == null || !lan.connected() || game.finished()) {
