@@ -114,24 +114,12 @@ final class LanGame {
                 nick, ownRating, opponent, rating);
     }
 
-    /** Клубная партия без часов для проверок с ручной доставкой ответов. */
-    LanGame(UUID id, Color player, String nick, String opponent, String rating, Consumer<String> club) {
-        this(id, player, Role.CLUB, Match.mirror(TimeControl.NONE, TimeSource.SYSTEM), club, Runnable::run,
-                () -> {}, nick, null, opponent, rating);
-        match.start();
-    }
-
-    /** Клуб до перевода на события с номером: доска готова сразу. */
-    void startNow() {
-        match.start();
-    }
-
     void rematches(Rematches rematches) {
         this.rematches = rematches;
     }
 
     Rematches rematches() {
-        return connected && role != Role.CLUB ? rematches : null;
+        return connected ? rematches : null;
     }
 
     Match match() { return match; }
@@ -211,7 +199,7 @@ final class LanGame {
             return result;
         }
         pending = true;
-        send.accept(role == Role.CLUB ? "PLAY " + action : "ACT " + id + " " + action);
+        send.accept("ACT " + id + " " + action);
         return Game.MoveResult.MOVED;
     }
 
@@ -347,6 +335,7 @@ final class LanGame {
                     notice = "Ход не принят. Попробуй ещё раз.";
                 }
                 case "RESULT" -> {
+                    if (resultReceived) return true; // Повторная доставка итога ничего не меняет.
                     if (Long.parseLong(parts[2]) != seq) return false;
                     game.settlePosition();
                     if (!game.finished() || !game.reason().name().equals(parts[3])) return false;
@@ -373,28 +362,6 @@ final class LanGame {
         String side = parts[from + 2];
         if (white < 0 || black < 0) throw new IllegalArgumentException("Отрицательный остаток");
         if (match.timed()) match.adopt(white, black, side.equals("-") ? null : Color.valueOf(side), receivedAt);
-    }
-
-    /** Клуб 1.4: «время сторона действие». Остаётся до перевода клуба на события с номером. */
-    void receive(String message) {
-        if (!connected) return;
-        game.settlePosition();
-        try {
-            String[] parts = message.split(" ", 3);
-            Color side = Color.valueOf(parts[1]);
-            if (match.play(side, parts[2]) != Game.MoveResult.MOVED) {
-                disconnect();
-                return;
-            }
-            pending = false;
-            actionTime = Instant.ofEpochMilli(Long.parseLong(parts[0]));
-            if (game.finished()) {
-                resultReceived = true;
-                finishedAt = actionTime;
-            }
-        } catch (IllegalArgumentException | IndexOutOfBoundsException invalidMessage) {
-            disconnect();
-        }
     }
 
     void score(int elo, int change) {

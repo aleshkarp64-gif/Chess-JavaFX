@@ -353,15 +353,25 @@ class GameViewIT {
             onFxThread(() -> {
                 snapshot(a, "friends");
                 press(a, "club-invite");
+                assertEquals("Партия с Данияр · 1200 Elo", text(a, "setup-context"));
+                assertEquals("На рейтинг", text(a, "setup-rated"));
+                toggle(a, "tc-10-0");
+                snapshot(a, "club-setup");
+                press(a, "send-invite");
             });
-            awaitFx(() -> b.lookup("#club-start") != null);
+            awaitFx(() -> b.lookup("#club-start") != null && a.lookup("#club-find") != null);
             onFxThread(() -> {
                 snapshot(b, "invite");
+                assertTrue(b.getRoot().lookupAll(".move-feedback").stream().anyMatch(node ->
+                        ((Label) node).getText().contains("Рапид 10+0 · ты играешь чёрными")));
                 press(b, "club-start");
             });
-            awaitFx(() -> a.lookup("#network-status") != null && b.lookup("#network-status") != null);
+            awaitFx(() -> a.lookup("#network-status") != null && b.lookup("#network-status") != null
+                    && a.lookup("#white-clock").getPseudoClassStates().contains(PseudoClass.getPseudoClass("active")));
             onFxThread(() -> {
                 assertTrue(text(a, "network-status").contains("Данияр"));
+                assertEquals("Рапид 10+0 · На рейтинг", text(b, "game-mode"));
+                assertEquals("1200", text(b, "white-rating"));
                 drag(a, "f2", "f3");
             });
             awaitFx(() -> moveCount(b) == 1);
@@ -374,15 +384,27 @@ class GameViewIT {
             onFxThread(() -> {
                 assertEquals("Победа чёрных", text(b, "turn-label"));
                 snapshot(b, "mate");
+                press(b, "rematch");
+            });
+            awaitFx(() -> a.lookup("#accept-rematch") != null);
+            onFxThread(() -> press(a, "decline-rematch"));
+            awaitFx(() -> b.lookup("#rematch-note") != null && text(b, "rematch-note").contains("отказался"));
+            onFxThread(() -> {
                 press(a, "leave-network");
                 press(b, "leave-network");
                 assertEquals("1184 Elo", text(a, "club-rating"));
             });
             awaitFx(() -> a.lookup("#club-invite") != null);
-            onFxThread(() -> press(a, "club-invite"));
+            onFxThread(() -> {
+                press(a, "club-invite");
+                assertTrue(((javafx.scene.control.ToggleButton) a.lookup("#tc-10-0")).isSelected(), "выбор запомнился");
+                toggle(a, "tc-none");
+                press(a, "send-invite");
+            });
             awaitFx(() -> b.lookup("#club-start") != null);
             onFxThread(() -> press(b, "club-start"));
-            awaitFx(() -> a.lookup("#network-status") != null && b.lookup("#network-status") != null);
+            awaitFx(() -> a.lookup("#network-status") != null && b.lookup("#network-status") != null
+                    && !text(a, "network-status").startsWith("Ждём") && !text(b, "network-status").startsWith("Ждём"));
             onFxThread(() -> choose(a, "e2 e4"));
             awaitFx(() -> moveCount(b) == 1);
             onFxThread(() -> choose(b, "e7 e5"));
@@ -760,7 +782,8 @@ class GameViewIT {
             var rated = new chess.ui.RatedBoard();
             var s = new Scene(rated.view, 904, 652);
             drag(s, "e2", "e4");
-            assertEquals(java.util.List.of("PLAY MOVE e2 e4 -"), rated.requests);
+            assertEquals(1, rated.requests.size());
+            assertEquals("MOVE e2 e4 -", rated.request(0));
             assertTrue(rated.sounds.isEmpty());
             assertEquals(0, moveCount(s));
             assertFalse(marked(s, "e4", "last-move"));

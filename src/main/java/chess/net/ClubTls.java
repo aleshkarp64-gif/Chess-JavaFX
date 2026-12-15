@@ -22,8 +22,13 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.Date;
 
-/** Код клуба связывает адрес с отпечатком временного сертификата и ключом входа. */
+/**
+ * Код клуба связывает адрес с отпечатком временного сертификата и ключом входа.
+ * Первая буква — версия протокола: «C» у 1.4.1, «D» с 1.5.0.
+ */
 final class ClubTls {
+    static final String PREFIX = "D";
+    static final String OLD_PREFIX = "C";
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Base64.Encoder ENCODER = Base64.getUrlEncoder().withoutPadding();
     private static final int PART = 16;
@@ -62,13 +67,13 @@ final class ClubTls {
         socket.setEnabledProtocols(new String[]{"TLSv1.3"});
         byte[] bytes = ByteBuffer.allocate(LENGTH).put(address.getAddress()).putShort((short) socket.getLocalPort())
                 .put(pin).put(secret).array();
-        return new Host(socket, "C" + ENCODER.encodeToString(bytes), ENCODER.encodeToString(secret));
+        return new Host(socket, PREFIX + ENCODER.encodeToString(bytes), ENCODER.encodeToString(secret));
     }
 
     record Guest(SSLSocket socket, InetSocketAddress endpoint, String secret) {}
 
     static Guest guest(String code) throws IOException, GeneralSecurityException {
-        if (!code.startsWith("C") || code.length() != 52) throw new IllegalArgumentException();
+        if (!code.startsWith(PREFIX) || code.length() != 52) throw new IllegalArgumentException();
         var bytes = ByteBuffer.wrap(Base64.getUrlDecoder().decode(code.substring(1)));
         if (bytes.remaining() != LENGTH) throw new IllegalArgumentException();
         byte[] ip = new byte[4];

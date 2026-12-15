@@ -1,6 +1,8 @@
 package chess.ui;
 
+import chess.game.ColorChoice;
 import chess.game.Piece.Color;
+import chess.game.TimeControl;
 import chess.net.ClubClient;
 import chess.net.ClubServer;
 import chess.net.InviteCode;
@@ -16,12 +18,21 @@ import javafx.scene.layout.*;
 import java.io.IOException;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
-/** Подключение к клубу, вход и список друзей. Сеанс принадлежит одному окну. */
+/**
+ * Подключение к клубу, вход, друзья и приглашения на рейтинг. Сеанс принадлежит одному окну.
+ * Партию ведёт сервер клуба, это окно показывает подтверждённые им события.
+ */
 final class ClubView extends VBox {
+    /** Условия входящего приглашения: время и выбор цвета приглашающего. */
+    private record Offer(String elo, TimeControl control, ColorChoice inviterColor) {}
+
     private final Path database;
     private final Consumer<LanGame> start;
     private final Runnable update;
@@ -34,6 +45,13 @@ final class ClubView extends VBox {
     private final Button back;
     private final TextField search = field("find-nick", "Ник игрока");
     private final Label rating = label("", "club-rating");
+    private final GameSetupView setup = new GameSetupView();
+    private final Supplier<GameSetupView.Choice> lastChoice;
+    private final Consumer<GameSetupView.Choice> remember;
+    private final Map<String, Offer> offers = new HashMap<>();
+    private final ClubRematch rematch = new ClubRematch();
+    private List<Node> board;
+    private String inviting;
     private ClubServer server;
     private ClubClient client;
     private LanGame game;
@@ -45,8 +63,11 @@ final class ClubView extends VBox {
     private Button submit;
 
     ClubView(Path database, Consumer<LanGame> start, Runnable update, Runnable goBack,
-             Consumer<String> caption) {
+             Consumer<String> caption, Supplier<GameSetupView.Choice> lastChoice,
+             Consumer<GameSetupView.Choice> remember) {
         super(20);
+        this.lastChoice = lastChoice;
+        this.remember = remember;
         this.database = database;
         this.start = start;
         this.update = update;
@@ -77,6 +98,7 @@ final class ClubView extends VBox {
     }
 
     private void gateway(String error) {
+        closeSetup();
         disconnect();
         code = "";
         var addresses = new ComboBox<InviteCode.Address>();
@@ -101,8 +123,9 @@ final class ClubView extends VBox {
         });
         Runnable join = () -> {
             String value = entry.getText().replaceAll("\\s", "");
-            if (value.length() != 52 || !value.startsWith("C")) {
-                note("Нужен код клуба из 52 символов. Попроси его у ведущего.");
+            String problem = ClubClient.problem(value);
+            if (problem != null) {
+                note(problem);
                 entry.requestFocus();
                 return;
             }
@@ -150,8 +173,8 @@ final class ClubView extends VBox {
         client = new ClubClient(code, Platform::runLater, this::receive, this::lost);
     }
 
-    private void receive(String event) {
-        String[] fields = event.split(" ", 5);
+    private void receive(String event, long at) {
+        String[] fields = event.split(" ");
         switch (fields[0]) {
             case "READY" -> {
                 ready = true;
@@ -165,21 +188,49 @@ final class ClubView extends VBox {
             }
             case "CONTACTS" -> {
                 contactList = event;
+                // Сервер подтвердил приглашение: друг в списке со статусом «ждём ответа».
+                if (inviting != null && event.matches(".*:" + java.util.regex.Pattern.quote(inviting) + ":\\d+:waiting.*")) {
+                    inviting = null;
+                    closeSetup();
+                }
+                if (game == null) renderContacts();
+            }
+            case "INVITED" -> {
+                offers.put(fields[1], new Offer(fields[2], new TimeControl(Long.parseLong(fields[3]),
+                        Long.parseLong(fields[4])), ColorChoice.valueOf(fields[5])));
                 if (game == null) renderContacts();
             }
             case "FOUND" -> showFound(fields);
             case "START" -> {
-                game = LanGame.club(UUID.fromString(fields[1]), Color.valueOf(fields[2]), chess.game.TimeControl.NONE,
+                closeSetup();
+                if (game != null) game.close();
+                TimeControl control = new TimeControl(Long.parseLong(fields[5]), Long.parseLong(fields[6]));
+                game = LanGame.club(UUID.fromString(fields[1]), Color.valueOf(fields[2]), control,
                         nick, rating.getText().replace(" Elo", ""), fields[3], fields[4], client::send,
                         Runnable::run, update);
-                game.startNow();
+                rematch.state = LanGame.Rematch.NONE;
+                game.rematches(rematch);
                 start.accept(game);
+                client.send("READY " + game.id);
             }
-            case "PLAY" -> {
-                if (game != null) {
-                    game.receive(event.substring(5));
+            case "GO", "EV", "SYNC", "NACK", "RESULT" -> {
+                if (game != null && fields[1].equals(game.id.toString())) {
+                    if (!game.receive(fields, at)) {
+                        game.abort("Связь прервалась: окна по-разному поняли партию");
+                        client.send("LEAVE");
+                    }
                     update.run();
                 }
+            }
+            case "REMATCH-OFFER", "REMATCH-DECLINED", "REMATCH-CANCELLED", "REMATCH-GONE" -> {
+                if (game == null || !fields[1].equals(game.id.toString())) return;
+                rematch.state = switch (fields[0]) {
+                    case "REMATCH-OFFER" -> LanGame.Rematch.RECEIVED;
+                    case "REMATCH-DECLINED" -> LanGame.Rematch.DECLINED;
+                    default -> LanGame.Rematch.NONE;
+                };
+                if (fields[0].equals("REMATCH-GONE")) game.rematches(null);
+                update.run();
             }
             case "SCORE" -> {
                 rating.setText(fields[1] + " Elo");
@@ -195,6 +246,11 @@ final class ClubView extends VBox {
                 }
             }
             case "ERROR" -> {
+                if (inviting != null) {
+                    inviting = null;
+                    setup.failed(event.substring(6) + " Можно нажать «Пригласить» ещё раз или вернуться назад.");
+                    return;
+                }
                 note(event.substring(6));
                 if (submit != null) {
                     submit.setDisable(false);
@@ -368,8 +424,15 @@ final class ClubView extends VBox {
     }
 
     private HBox contact(String name, String elo, String kind, String status, boolean free) {
+        Offer offer = offers.get(name);
         String description = switch (kind) {
-            case "invited" -> "Зовёт играть на рейтинг";
+            case "invited" -> offer == null ? "Зовёт играть на рейтинг" : "Зовёт на рейтинг · "
+                    + (offer.control().timed() ? offer.control().category() + " " + offer.control().label() : "без времени")
+                    + " · " + switch (offer.inviterColor()) {
+                        case WHITE -> "ты играешь чёрными";
+                        case BLACK -> "ты играешь белыми";
+                        case RANDOM -> "цвета по жеребьёвке";
+                    };
             case "waiting" -> "Ждём ответа на вызов";
             case "incoming" -> "Хочет дружить";
             case "sent" -> "Заявка отправлена";
@@ -381,12 +444,12 @@ final class ClubView extends VBox {
         switch (kind) {
             case "incoming" -> line.getChildren().addAll(command("accept", "Принять", "ACCEPT " + name),
                     command("reject", "Отклонить", "REJECT " + name));
-            case "invited" -> line.getChildren().addAll(command("start", "Играть", "START " + name),
+            case "invited" -> line.getChildren().addAll(command("start", "Принять", "START " + name),
                     command("decline", "Отказаться", "CANCEL"));
             case "waiting" -> line.getChildren().add(command("cancel", "Отменить", "CANCEL"));
             case "friend" -> {
                 if (free && status.equals("online")) {
-                    line.getChildren().add(command("invite", "На рейтинг", "INVITE " + name));
+                    line.getChildren().add(button("club-invite", "На рейтинг", () -> invite(name, elo)));
                 }
             }
         }
@@ -401,7 +464,69 @@ final class ClubView extends VBox {
         });
     }
 
+    /** Приглашение уходит только после подтверждения условий на экране подготовки. */
+    private void invite(String name, String elo) {
+        note("");
+        found.setVisible(false);
+        setup.edit(GameSetupView.Mode.CLUB_INVITE, "Партия с " + name + " · " + elo + " Elo", lastChoice.get(),
+                choice -> {
+                    remember.accept(choice);
+                    inviting = name;
+                    setup.busy("Отправляем приглашение…");
+                    client.send("INVITE " + name + " " + choice.control().initialMillis() + " "
+                            + choice.control().incrementMillis() + " " + choice.color());
+                }, this::closeSetup, () -> false);
+        board = List.copyOf(getChildren());
+        getChildren().setAll(setup);
+        setPadding(Insets.EMPTY);
+    }
+
+    private void closeSetup() {
+        inviting = null;
+        if (board == null) return;
+        getChildren().setAll(board);
+        board = null;
+        setPadding(new Insets(30, 42, 34, 42));
+    }
+
+    /** Реванш в клубе: решение и новая партия — на сервере. */
+    private final class ClubRematch implements LanGame.Rematches {
+        LanGame.Rematch state = LanGame.Rematch.NONE;
+
+        @Override public LanGame.Rematch rematch() { return state; }
+
+        @Override public void requestRematch() {
+            if (game == null || client == null) return;
+            client.send("REMATCH " + game.id);
+            if (state != LanGame.Rematch.RECEIVED) state = LanGame.Rematch.SENT;
+        }
+
+        @Override public void cancelRematch() {
+            if (state != LanGame.Rematch.SENT || game == null || client == null) return;
+            state = LanGame.Rematch.NONE;
+            client.send("REMATCH-CANCEL " + game.id);
+        }
+
+        @Override public void answerRematch(boolean accept) {
+            if (state != LanGame.Rematch.RECEIVED || game == null || client == null) return;
+            if (accept) {
+                client.send("REMATCH " + game.id);
+            } else {
+                state = LanGame.Rematch.NONE;
+                client.send("REMATCH-NO " + game.id);
+            }
+        }
+
+        @Override public String rematchOffer() {
+            TimeControl control = game.match().control();
+            return game.playerName(game.player.opposite()) + " предлагает реванш · "
+                    + (control.timed() ? control.label() : "без времени") + " · теперь ты играешь "
+                    + (game.player == Color.WHITE ? "чёрными" : "белыми");
+        }
+    }
+
     void leaveGame() {
+        if (game != null) game.close();
         game = null;
         if (client != null) {
             client.send("LEAVE");

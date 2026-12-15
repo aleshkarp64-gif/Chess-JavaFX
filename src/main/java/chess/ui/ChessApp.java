@@ -58,7 +58,9 @@ public final class ChessApp extends Application {
                 () -> new GameSetupView.Choice(menu.options.lastControl(), menu.options.lastColor()),
                 choice -> menu.options.remember(choice.control(), choice.color()));
         club = new ClubView(databasePath().resolveSibling("club.sqlite"), this::startLanGame,
-                this::updateGame, this::leaveLobby, menu::clubCaption);
+                this::updateGame, this::leaveLobby, menu::clubCaption,
+                () -> new GameSetupView.Choice(menu.options.lastControl(), menu.options.lastColor()),
+                choice -> menu.options.remember(choice.control(), choice.color()));
         historyView = new HistoryView(repository, this::returnToGame);
         window.getChildren().setAll(menu);
         window.getStyleClass().add("board-window");
